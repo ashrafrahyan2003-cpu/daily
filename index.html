@@ -51,7 +51,10 @@ main{padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:110px;
 .card+.card{margin-top:16px}
 .card h2{font-size:18px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .card h2 small{font:500 13px Inter;color:var(--mut);letter-spacing:0}
-.daynav{display:flex;align-items:center;gap:6px}
+.daynav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pv{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
+.pv li{padding:6px 0;border-top:1px solid var(--line)}
+.pv li.err{color:var(--bad)}
 .ib{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--s1);border:1px solid var(--line)}
 .ib:hover,.btn:hover{border-color:#50545b}
 .btn{height:40px;padding:0 14px;border-radius:10px;background:var(--s2);border:1px solid var(--line);font-weight:500;font-size:14px;white-space:nowrap}
@@ -227,9 +230,10 @@ const S={docs:{},tab:'today',day:dk(new Date()),food:null,mode:'pending',uid:nul
 const get=id=>S.docs[id];
 const day=k=>get('d-'+k)||{date:k,w:null,ticks:[],food:[],log:''};
 const cfg=()=>Object.assign({kcal:1950,prot:140,goal:75,tt:DEF_TT,foods:DEF_FOODS,cats:'DPP, Networks, Security'},get('cfg')||{});
-const tt=()=>cfg().tt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);if(!m)return null;let lab=m[3],cat=null,free=false;const c=lab.match(/@([a-z0-9-]+)/);if(c){cat=c[1];lab=lab.replace(c[0],'').trim()}if(/~\s*$/.test(lab)){free=true;lab=lab.replace(/~\s*$/,'').trim()}return{h:+m[1],m:+m[2],t:pad(+m[1])+':'+m[2],lab,cat,free,id:lab.toLowerCase().replace(/[^a-z0-9]+/g,'-')}}).filter(Boolean);
+const parseTT=src=>String(src||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);if(!m)return null;let lab=m[3],cat=null,free=false;const c=lab.match(/@([a-z0-9-]+)/i);if(c){cat=c[1].toLowerCase();lab=lab.replace(c[0],'').trim()}if(/~\s*$/.test(lab)){free=true;lab=lab.replace(/~\s*$/,'').trim()}return{h:+m[1],m:+m[2],t:pad(+m[1])+':'+m[2],lab,cat,free,id:lab.toLowerCase().replace(/[^a-z0-9]+/g,'-')}}).filter(Boolean);
+const tt=k=>parseTT((k&&day(k).tt)||cfg().tt);
 const foods=()=>cfg().foods.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a.length>=3&&a[0]&&!isNaN(+a[1])).map(a=>({n:a[0],k:+a[1],p:+a[2]||0}));
-const scoreOf=k=>{const items=tt().filter(x=>!x.free);const t=day(k).ticks||[];return items.length?items.filter(x=>t.includes(x.id)).length/items.length:0};
+const scoreOf=k=>{const items=tt(k).filter(x=>!x.free);const t=day(k).ticks||[];return items.length?items.filter(x=>t.includes(x.id)).length/items.length:0};
 
 /* ---------- storage (Supabase) ---------- */
 const SB_URL='https://hbeniuwbbnxrhasfygns.supabase.co',SB_KEY='sb_publishable_qKzrdyqEj-OqYI9VGq7ETA_pD8Hk8lN';
@@ -346,12 +350,12 @@ const dayNo=k=>Math.round((parseD(k)-parseD(START))/864e5)+1;
 const monday=k=>{const d=parseD(k);const w=(d.getDay()+6)%7;return addD(k,-w)};
 const sessions=()=>Object.keys(S.docs).filter(k=>k.startsWith('s-')).map(k=>Object.assign({id:k},S.docs[k])).sort((a,b)=>b.start-a.start);
 const memories=()=>Object.keys(S.docs).filter(k=>k.startsWith('m-')).map(k=>Object.assign({id:k},S.docs[k])).sort((a,b)=>(b.date+b.at).localeCompare(a.date+a.at));
-function nowBlock(){const items=tt();const d=new Date();const m=d.getHours()*60+d.getMinutes();let cur=null;items.forEach(x=>{if(x.h*60+x.m<=m)cur=x});return cur}
+function nowBlock(){const items=tt(dk(new Date()));const d=new Date();const m=d.getHours()*60+d.getMinutes();let cur=null;items.forEach(x=>{if(x.h*60+x.m<=m)cur=x});return cur}
 function countdowns(){const now=Date.now();return EVENTS.map(([n,t])=>({n,t:new Date(t).getTime()})).filter(e=>e.t>now).slice(0,3).map(e=>{const d=Math.ceil((e.t-now)/864e5);return`<span class="chip${d<=7?' hot':''}">${esc(e.n)} <b class="num">${d<=1?'tomorrow':d+' days'}</b></span>`}).join('')}
 
 /* ---------- TODAY ---------- */
 function vToday(){
-  const k=S.day,D=day(k),isT=k===dk(new Date()),items=tt(),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
+  const k=S.day,D=day(k),isT=k===dk(new Date()),items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
   const sc=scoreOf(k);
   const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t}</span><span><span class="l">${esc(x.lab)}</span>${x.cat?`<br><span class="k">${esc(catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&isT&&!timerRunning()?`<button class="play" data-start="${x.cat}">Start</button>`:''}${x.free?'':`<button class="tick" aria-pressed="${on}" data-tick="${x.id}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
   const C=cfg(),fl=D.food||[],kc=fl.reduce((a,f)=>a+f.k,0),pr=fl.reduce((a,f)=>a+f.p,0);
@@ -360,14 +364,14 @@ function vToday(){
   const sel=S.food!=null?lib[S.food]:null;
   const latest=Object.keys(S.docs).filter(i=>i.startsWith('d-')&&S.docs[i].log).sort().pop();
   const ll=latest?S.docs[latest].log:'';
-  const first=day(addD(k,-1)).next;
+  const first=D.start||day(addD(k,-1)).next;
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}
   <div class="top"><div><h1>${dayNo(k)>0?'Day '+dayNo(k):dayNo(k)===0?'Day 1 starts tomorrow':'Before Day 1'}</h1><div class="sub">${isT?'Today, ':''}${fmtD(k)}</div></div>
   <div class="row"><div class="chips">${countdowns()}</div>
-  <div class="daynav"><button class="ib" data-day="-1" aria-label="Previous day">‹</button>${isT?'':`<button class="btn ghost" data-day="0">Today</button>`}<button class="ib" data-day="1" aria-label="Next day">›</button></div></div></div>
+  <div class="daynav"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><span class="row" style="flex-wrap:nowrap"><button class="ib" data-day="-1" aria-label="Previous day">‹</button>${isT?'':`<button class="btn ghost" data-day="0">Today</button>`}<button class="ib" data-day="1" aria-label="Next day">›</button></span></div></div></div>
   ${first?`<div class="first"><span>Start with</span><b>${esc(first)}</b></div>`:''}
   <div class="grid2">
-   <section class="card"><h2>Timetable <small class="num">${r0(sc*100)}% done</small></h2><div class="score"><i style="width:${sc*100}%"></i></div><ul class="tt">${rows}</ul></section>
+   <section class="card"><h2>Timetable <small class="num">${D.tt?'planned for this day · ':''}${r0(sc*100)}% done</small></h2><div class="score"><i style="width:${sc*100}%"></i></div><ul class="tt">${rows}</ul>${D.tt?'<div class="row" style="margin-top:10px"><button class="btn ghost" id="ttdef">Use my default timetable for this day</button></div>':''}</section>
    <div>
     <section class="card"><h2>Weigh-in <small>after bathroom, before food</small></h2>
      <div class="row"><input id="w" type="number" inputmode="decimal" step="0.05" min="40" max="150" placeholder="kg" value="${D.w??''}" style="max-width:150px"><span class="mut sm">${trendText(k)}</span></div></section>
@@ -530,6 +534,69 @@ function sheetAdd(edit){
 }
 async function shrink(f){try{const bm=await createImageBitmap(f);const s=Math.min(1,2048/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=r0(bm.width*s);c.height=r0(bm.height*s);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(),'image/jpeg',.9))}catch(e){return f}}
 
+
+/* ---------- AI hand-off ---------- */
+function parsePlan(txt){
+  const i=txt.indexOf('DAILY-PLAN');if(i<0)return{err:['No DAILY-PLAN block found. Copy the whole block the AI wrote.']};
+  let body=txt.slice(i).split('\n').slice(1);const e=body.findIndex(l=>/END-PLAN/.test(l));if(e>=0)body=body.slice(0,e);
+  const P={},err=[];let sec=null;
+  for(const raw of body){
+    const l=raw.replace(/^[\s`>*•-]+/,'').replace(/[\s`]+$/,'');if(!l)continue;
+    const m=l.match(/^([a-z_]+)\s*:\s*(.*)$/i);
+    if(m&&!/^\d/.test(l)){const key=m[1].toLowerCase();sec=null;if(key==='timetable'||key==='food'){sec=key;P[key]=[];if(m[2].trim())P[key].push(m[2].trim())}else P[key]=m[2].trim();continue}
+    if(sec)P[sec].push(l);
+  }
+  let date=(P.date||'tomorrow').toLowerCase();const td=dk(new Date());
+  if(date==='today')date=td;else if(date==='tomorrow')date=addD(td,1);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){err.push('Date "'+P.date+'" not understood, use YYYY-MM-DD, today or tomorrow');date=null}
+  const out={date,err,docs:{},sum:[]};if(!date)return out;
+  const D=day(date),nd=Object.assign({},D);let C=null;const ck=()=>C||(C=Object.assign({},get('cfg')||{}));
+  if(P.timetable){const ok=P.timetable.filter(l=>/^\d{1,2}:\d{2}\s+\S/.test(l));P.timetable.filter(l=>!/^\d{1,2}:\d{2}\s+\S/.test(l)).forEach(l=>err.push('Skipped timetable line: '+l));
+    if(ok.length){nd.tt=ok.join('\n');out.sum.push('Timetable for '+fmtD(date)+': '+ok.length+' blocks, '+ok[0].slice(0,5)+' to '+ok[ok.length-1].slice(0,5))}}
+  if(P.start!=null&&P.start!==''){nd.start=P.start;out.sum.push('Start with: '+P.start)}
+  if(P.weight){const w=parseFloat(P.weight);if(w>30&&w<250){nd.w=w;out.sum.push('Weight '+w+' kg')}else err.push('Weight "'+P.weight+'" not understood')}
+  if(P.food){const lib=foods(),add=[];
+    for(const l of P.food){const a=l.split(/\s*[,|]\s*/);const name=a[0],g=parseFloat(a[1]);if(!(g>0)){err.push('Skipped food line: '+l);continue}
+      const n=name.toLowerCase();let f=lib.find(x=>x.n.toLowerCase()===n)||lib.find(x=>x.n.toLowerCase().startsWith(n)||n.startsWith(x.n.toLowerCase().split(',')[0]));
+      if(!f&&a.length>=3&&!isNaN(+a[2]))f={n:name,k:+a[2],p:+a[3]||0};
+      if(!f){err.push('Unknown food "'+name+'": add kcal and protein per 100 g after the grams');continue}
+      add.push({f:f.n.split(',')[0],g,k:f.k*g/100,p:f.p*g/100})}
+    if(add.length){nd.food=[...(D.food||[]),...add];out.sum.push('Food for '+fmtD(date)+': +'+add.length+' item'+(add.length===1?'':'s')+', '+r0(add.reduce((x,y)=>x+y.k,0))+' kcal')}}
+  out.docs['d-'+date]=nd;
+  if(P.kcal_target){const v=parseInt(P.kcal_target);if(v>800&&v<5000){ck().kcal=v;out.sum.push('Calorie target → '+v)}}
+  if(P.protein_target){const v=parseInt(P.protein_target);if(v>20&&v<400){ck().prot=v;out.sum.push('Protein target → '+v+' g')}}
+  if(P.categories){ck().cats=P.categories;out.sum.push('Focus categories → '+P.categories)}
+  if(P.default_timetable==='yes'&&nd.tt){ck().tt=nd.tt;delete nd.tt;out.sum.push('Saved as your default timetable for every day')}
+  if(C)out.docs.cfg=C;
+  if(!out.sum.length&&!err.length)err.push('The block had nothing to change');
+  return out;
+}
+function sheetAI(){
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane"><h2 style="font-size:20px;margin-bottom:6px">Paste from AI</h2><p class="mut sm" style="margin:0 0 12px">Paste the DAILY-PLAN block from ChatGPT or Kimi. Nothing changes until you tap Apply.</p>
+   <textarea id="ait" rows="7"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="aiclip">Paste from clipboard</button></div>
+   <ul class="pv" id="aipv"></ul>
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="aiapply" disabled>Apply</button><button class="btn ghost" id="aicancel">Cancel</button></div></div></div>`;
+  let plan=null;const show=()=>{const v=$('#ait').value.trim();plan=v?parsePlan(v):null;$('#aipv').innerHTML=plan?plan.sum.map(x=>`<li>${esc(x)}</li>`).join('')+plan.err.map(x=>`<li class="err">${esc(x)}</li>`).join(''):'';$('#aiapply').disabled=!(plan&&plan.sum.length)};
+  $('#ait').oninput=show;
+  const rd=async quiet=>{try{const v=await navigator.clipboard.readText();if(v&&v.includes('DAILY-PLAN')||!quiet){$('#ait').value=v;show()}}catch(e){if(!quiet)toast('Long-press the box and paste instead');$('#ait').focus()}};$('#aiclip').onclick=()=>rd(false);
+  $('#aicancel').onclick=()=>{$('#layer').innerHTML='';render()};
+  $('#aiapply').onclick=()=>{if(!plan)return;$('#layer').innerHTML='';S.day=plan.date;saveMany(plan.docs);toast('Applied');window.scrollTo(0,0)};
+  rd(true);
+}
+function stateForAI(){
+  const td=dk(new Date()),C=cfg(),T=day(td),lines=[];
+  lines.push('DAILY-STATE from my Daily app, '+fmtD(td)+' '+parseD(td).getFullYear()+' (today = '+td+')');
+  lines.push('','Today\'s timetable ([x] = done):');tt(td).forEach(x=>lines.push((x.free?'    ':(T.ticks||[]).includes(x.id)?'[x] ':'[ ] ')+x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':'')));
+  lines.push('','Default timetable:',...C.tt.split('\n').filter(Boolean));
+  lines.push('','Food library (name | kcal per 100 g | protein per 100 g):',...foods().map(f=>f.n+' | '+f.k+' | '+f.p));
+  lines.push('','Targets: '+C.kcal+' kcal/day, '+C.prot+' g protein. Focus categories: '+C.cats+'.');
+  lines.push('','Last 7 days (date | weight | kcal | protein | focus min | timetable done):');
+  const ss=sessions();for(let i=6;i>=0;i--){const d=addD(td,-i),D=day(d),f=D.food||[];const fm=ss.filter(s=>s.date===d).reduce((a,s)=>a+s.mins,0);
+    lines.push(d+' | '+(D.w?D.w+' kg':'-')+' | '+(f.length?r0(f.reduce((a,x)=>a+x.k,0)):'-')+' | '+(f.length?r0(f.reduce((a,x)=>a+x.p,0))+' g':'-')+' | '+fm+' | '+r0(scoreOf(d)*100)+'%')}
+  const fl=T.food||[];if(fl.length)lines.push('','Eaten today: '+fl.map(f=>f.f+' '+f.g+' g').join(', '));
+  if(T.next)lines.push('','Tomorrow starts with: '+T.next);
+  return lines.join('\n');
+}
 /* ---------- login ---------- */
 function vLogin(){return`<div style="max-width:380px;margin:10vh auto 0"><h1 style="font-size:40px;margin-bottom:6px">Daily</h1><p class="mut" style="margin:0 0 22px">Sign in to sync your phone and laptop.</p>
  <form id="lf" style="display:grid;gap:12px"><div><label for="le">Email</label><input id="le" type="email" autocomplete="email" required></div>
@@ -569,6 +636,9 @@ document.addEventListener('click',e=>{
   else if(d.goto){S.day=d.goto;S.tab='today';render();window.scrollTo(0,0)}
   else if(t.id==='cfgr'){if(t.dataset.sure){save('cfg',null);toast('Reset')}else{t.dataset.sure=1;t.textContent='Tap again to reset'}}
   else if(t.id==='addm')sheetAdd(false);
+  else if(t.id==='aiin')sheetAI();
+  else if(t.id==='aiout')copy(stateForAI());
+  else if(t.id==='ttdef'){const D=day(S.day);const nd=Object.assign({},D);delete nd.tt;save('d-'+S.day,nd)}
   else if(t.id==='exp'){const o=Object.assign({},S.docs);delete o.timer;const b=new Blob([JSON.stringify({app:'Daily',v:1,at:new Date().toISOString(),docs:o})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='daily-backup-'+dk(new Date())+'.json';document.body.append(a);a.click();a.remove()}
   else if(t.id==='imp'){try{const j=JSON.parse($('#impt').value);const o=j.docs||j;delete o.timer;const n=Object.keys(o).length;if(!n)throw 0;saveMany(o);toast('Imported '+n+' item'+(n===1?'':'s'))}catch(e){toast('That is not a valid backup')}}
   else if(t.id==='out'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to sign out';return}sb.auth.signOut().then(()=>location.reload())}
