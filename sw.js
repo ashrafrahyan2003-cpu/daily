@@ -1,4 +1,4 @@
-const V='daily-v1';
+const V='daily-v2';
 const SHELL=['./','./index.html','./supabase.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,'daily-img','daily-font'].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

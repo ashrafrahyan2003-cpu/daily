@@ -144,6 +144,19 @@ label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
 .leg{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--dim);margin-top:10px}
 .leg i{width:12px;height:12px;border-radius:3px;display:inline-block}
 details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
+/* later */
+.lwrap{max-width:640px}
+.lin{display:flex;gap:8px;margin-bottom:18px}
+.lin input{height:48px;font-size:17px;background:var(--s1)}
+.lin .btn{height:48px}
+.ll{list-style:none;margin:0;padding:0}
+.ll li{display:grid;grid-template-columns:30px 1fr 28px;gap:12px;align-items:start;padding:12px 4px;border-top:1px solid var(--line)}
+.ll li:first-child{border-top:0}
+.ll .tx{font-size:16px;line-height:1.4;overflow-wrap:anywhere;padding-top:3px}
+.ll .tx small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+.ll li.done .tx{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--dim)}
+.ll .x{color:var(--dim);width:28px;height:28px;border-radius:8px;margin-top:1px}
+.ll .x:hover{color:var(--bad);background:var(--s2)}
 /* memories */
 .feed{max-width:560px;margin:0 auto;display:grid;gap:34px}
 .post figure{margin:0}
@@ -180,6 +193,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <button data-tab="focus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6"/></svg>Focus</button>
     <button data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 5-7 4 4"/></svg>Body</button>
     <button data-tab="mem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-4-9 8"/></svg>Memories</button>
+    <button data-tab="later"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Later</button>
   </nav>
   <main id="main"><p class="mut">Loading…</p></main>
 </div>
@@ -535,6 +549,17 @@ function sheetAdd(edit){
 async function shrink(f){try{const bm=await createImageBitmap(f);const s=Math.min(1,2048/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=r0(bm.width*s);c.height=r0(bm.height*s);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(),'image/jpeg',.9))}catch(e){return f}}
 
 
+/* ---------- LATER ---------- */
+const laters=()=>Object.keys(S.docs).filter(k=>k.startsWith('l-')).map(k=>Object.assign({id:k},S.docs[k])).sort((a,b)=>b.at.localeCompare(a.at));
+function vLater(){
+  const all=laters(),open=all.filter(x=>!x.done),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
+  const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><span class="tx">${esc(x.t)}<small>${fmtD(x.at.slice(0,10))}</small></span><button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
+  return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="lwrap"><div class="top"><div><h1>Later</h1><div class="sub">Park it here. Get back to what you were doing.</div></div></div>
+   <form class="lin" id="laterf"><input id="lt" autocomplete="off" enterkeyhint="done" placeholder="What came up?" aria-label="New item"><button class="btn pri">Save</button></form>
+   ${open.length?`<ul class="ll">${open.map(row).join('')}</ul>`:`<div class="empty"><h3>Nothing parked</h3><p>When something pulls at you mid-task, one line here, then back to work.</p></div>`}
+   ${done.length?`<details id="ldd" style="margin-top:22px"${S.ldOpen?' open':''}><summary>Done (${done.length})</summary><ul class="ll">${done.map(row).join('')}</ul></details>`:''}</div>`;
+}
+
 /* ---------- AI hand-off ---------- */
 function parsePlan(txt){
   const i=txt.indexOf('DAILY-PLAN');if(i<0)return{err:['No DAILY-PLAN block found. Copy the whole block the AI wrote.']};
@@ -607,13 +632,13 @@ function render(){
   if(S.vi>=0||$('#sh'))return renderNav();
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
   if(!S.uid){$('#main').innerHTML=S.booted?vLogin():'<p class="mut">Loading…</p>';return}
-  $('#main').innerHTML=S.tab==='today'?vToday():S.tab==='focus'?vFocus():S.tab==='body'?vBody():vMem();
+  $('#main').innerHTML=S.tab==='today'?vToday():S.tab==='focus'?vFocus():S.tab==='body'?vBody():S.tab==='later'?vLater():vMem();
   renderNav();
   if(S.tab==='body'){drawW();if(wro)wro.disconnect();wro=new ResizeObserver(drawW);wro.observe($('#wfig'))}
   if(aid){const n=document.getElementById(aid);if(n&&n.tagName!=='BUTTON'){n.focus();try{if(pos!=null)n.setSelectionRange(pos,pos)}catch(e){}}}
 }
 function renderNav(){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===S.tab))}
-$('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;if(S.tab==='today')S.day=dk(new Date());render();window.scrollTo(0,0)};
+$('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;if(S.tab==='today')S.day=dk(new Date());render();window.scrollTo(0,0);if(S.tab==='later')$('#lt')?.focus()};
 function startTimer(cat){S.cat=cat;beeped=false;try{actx=actx||new AudioContext();actx.resume()}catch(e){}const now=Date.now();save('timer',{cat,at:now,first:now,acc:0,paused:false,tgt:S.tgt||25});S.tab='focus';render()}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,img[data-open]');if(!t)return;const d=t.dataset;
@@ -633,6 +658,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='tfin'){const x=T();const mins=r0(elapsed(x)/60000);if(mins>=1)save('s-'+Date.now(),{cat:x.cat,date:dk(new Date(x.first)),start:x.first,mins});save('timer',null);toast(mins>=1?'Saved '+mins+' min':'Under a minute, not saved')}
   else if(t.id==='tdisc'){if(t.dataset.sure){save('timer',null);toast('Discarded')}else{t.dataset.sure=1;t.textContent='Tap again to discard'}}
   else if(d.sdel){if(t.dataset.sure)save(d.sdel,null);else{t.dataset.sure=1;t.textContent='?';t.style.color='var(--bad)'}}
+  else if(d.ldone){const x=get(d.ldone);if(x)save(d.ldone,Object.assign({},x,x.done?{done:false,doneAt:null}:{done:true,doneAt:new Date().toISOString()}))}
+  else if(d.ldel){if(t.dataset.sure){save(d.ldel,null);toast('Deleted')}else{t.dataset.sure=1;t.textContent='?';t.style.color='var(--bad)'}}
   else if(d.goto){S.day=d.goto;S.tab='today';render();window.scrollTo(0,0)}
   else if(t.id==='cfgr'){if(t.dataset.sure){save('cfg',null);toast('Reset')}else{t.dataset.sure=1;t.textContent='Tap again to reset'}}
   else if(t.id==='addm')sheetAdd(false);
@@ -650,12 +677,14 @@ document.addEventListener('click',e=>{
   else if(t.id==='vdel'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to delete';return}const m=memories()[S.vi];save(m.id,null);sb.storage.from('photos').remove([m.path]).catch(()=>{});closeViewer();render();toast('Removed. The original stays in your Drive.')}
   else if(t.id==='vorig'){const m=memories()[S.vi];if(m&&m.drive)window.open('https://drive.google.com/file/d/'+encodeURIComponent(m.drive)+'/view','_blank','noopener')}
 });
+document.addEventListener('toggle',e=>{if(e.target.id==='ldd')S.ldOpen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
 document.addEventListener('input',e=>{const id=e.target.id,map={lm:'mod',ls:'score',lw:'weak',ln:'next'};if(map[id]){S.lf[map[id]]=e.target.value;const p=$('#llp');if(p)p.textContent=buildLog(S.day);const ok=!!S.lf.mod;['#savelog','[data-copy=built]'].forEach(s=>{const b=$(s);if(b)b.disabled=!ok})}});
 document.addEventListener('change',e=>{if(e.target.id==='nx'){const D=day(S.day);save('d-'+S.day,Object.assign({},D,{next:e.target.value.trim()}));toast('Saved for tomorrow');return}if(e.target.id==='w'){const v=parseFloat(e.target.value);const D=day(S.day);save('d-'+S.day,Object.assign({},D,{w:isNaN(v)?null:Math.round(v*100)/100}))}});
 document.addEventListener('submit',e=>{
   if(e.target.id==='lf'){e.preventDefault();const msg=$('#lmsg');msg.textContent='Signing in…';sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value}).then(({data,error})=>{if(error){msg.textContent=error.message;return}start(data.user.id)});return}
   if(e.target.id==='ff'){e.preventDefault();const g=parseFloat($('#fg').value);const f=foods()[S.food];if(!f||!(g>0))return;const D=day(S.day);save('d-'+S.day,Object.assign({},D,{food:[...(D.food||[]),{f:f.n.split(',')[0],g,k:f.k*g/100,p:f.p*g/100}]}));S.food=null;render()}
+  else if(e.target.id==='laterf'){e.preventDefault();const v=$('#lt').value.trim();if(!v)return;$('#lt').value='';save('l-'+Date.now(),{t:v,at:new Date().toISOString(),done:false});$('#lt')?.focus();toast('Parked')}
   else if(e.target.id==='madd'){e.preventDefault();const mins=parseInt($('#mm').value);if(!(mins>0))return;const date=$('#md').value||dk(new Date());save('s-'+Date.now(),{cat:$('#mc').value,date,start:parseD(date).getTime()+12*36e5,mins});toast('Added')}
   else if(e.target.id==='cfgf'){e.preventDefault();save('cfg',{kcal:+$('#ck').value||1950,prot:+$('#cp').value||140,goal:+$('#cg').value||75,tt:$('#ct').value,foods:$('#cf').value,cats:$('#cc').value||'Study'});toast('Settings saved')}
 });
