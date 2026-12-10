@@ -69,9 +69,6 @@ label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
 .tt li+li{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .tt .t{font:600 15px "Inter Tight";color:var(--mut)}
 .tt .l{font-weight:500}
-.tt .taskname{position:relative;display:inline;text-align:left;font:inherit;font-weight:inherit}
-.tt .taskname::after{content:"";position:absolute;inset:-9px -6px}
-.tt .tdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mut);margin-left:6px;vertical-align:middle}
 .tt .k{font-size:12px;color:var(--dim)}
 .tt li.free .l{color:var(--dim);font-weight:400}
 .tt li.now{background:color-mix(in srgb,var(--acc) 13%,transparent);border-color:transparent}
@@ -249,20 +246,9 @@ HiPRO yoghurt | 55 | 10`;
 const S={docs:{},tab:'today',day:dk(new Date()),food:null,mode:'pending',uid:null,note:'',lf:{mod:'',score:'',pass:'PASS',weak:'',next:''},cat:null,vi:-1,timerHint:false};
 const get=id=>S.docs[id];
 const day=k=>get('d-'+k)||{date:k,w:null,ticks:[],food:[],log:''};
-const cfg=()=>Object.assign({kcal:1950,prot:140,goal:75,tt:DEF_TT,desc:{},foods:DEF_FOODS,cats:'DPP, Networks, Security'},get('cfg')||{});
+const cfg=()=>Object.assign({kcal:1950,prot:140,goal:75,tt:DEF_TT,foods:DEF_FOODS,cats:'DPP, Networks, Security'},get('cfg')||{});
 const parseTT=src=>String(src||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);if(!m)return null;let lab=m[3],cat=null,free=false;const c=lab.match(/@([a-z0-9-]+)/i);if(c){cat=c[1].toLowerCase();lab=lab.replace(c[0],'').trim()}if(/~\s*$/.test(lab)){free=true;lab=lab.replace(/~\s*$/,'').trim()}return{h:+m[1],m:+m[2],t:pad(+m[1])+':'+m[2],lab,cat,free,id:lab.toLowerCase().replace(/[^a-z0-9]+/g,'-')}}).filter(Boolean);
 const tt=k=>parseTT((k&&day(k).tt)||cfg().tt);
-function splitTT(src){
-  const lines=[],desc={};let last=null;
-  String(src||'').split('\n').forEach(raw=>{
-    const d=raw.match(/^\s+>\s?(.*)$/);
-    if(d&&last){const v=d[1].trim();if(v)(desc[last]||(desc[last]=[])).push(v);return}
-    lines.push(raw.trimEnd());const x=parseTT(raw)[0];last=x?x.id:null;
-  });
-  const out={};for(const id in desc)out[id]=desc[id].join('\n');return{tt:lines.join('\n'),desc:out};
-}
-function ttWithDesc(src,desc){return String(src||'').split('\n').map(l=>{const x=parseTT(l)[0],text=x&&desc&&desc[x.id];return l+(text?'\n'+String(text).split('\n').map(v=>'  > '+v).join('\n'):'')}).join('\n')}
-function descFor(k,id){const D=day(k);if(D.desc&&Object.prototype.hasOwnProperty.call(D.desc,id))return D.desc[id]||'';const C=cfg();return C.desc&&C.desc[id]||''}
 const foods=()=>cfg().foods.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a.length>=3&&a[0]&&!isNaN(+a[1])).map(a=>({n:a[0],k:+a[1],p:+a[2]||0}));
 const scoreOf=k=>{const items=tt(k).filter(x=>!x.free);const t=day(k).ticks||[];return items.length?items.filter(x=>t.includes(x.id)).length/items.length:0};
 
@@ -388,7 +374,7 @@ function countdowns(){const now=Date.now();return EVENTS.map(([n,t])=>({n,t:new 
 function vToday(){
   const k=S.day,D=day(k),isT=k===dk(new Date()),items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
   const sc=scoreOf(k);
-  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id),desc=descFor(k,x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t}</span><span><span class="l"><button class="taskname" data-task="${x.id}" aria-haspopup="dialog">${esc(x.lab)}</button>${desc?'<span class="tdot" aria-hidden="true"></span>':''}</span>${x.cat?`<br><span class="k">${esc(catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&isT&&!timerRunning()?`<button class="play" data-start="${x.cat}">Start</button>`:''}${x.free?'':`<button class="tick" aria-pressed="${on}" data-tick="${x.id}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
+  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t}</span><span><span class="l">${esc(x.lab)}</span>${x.cat?`<br><span class="k">${esc(catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&isT&&!timerRunning()?`<button class="play" data-start="${x.cat}">Start</button>`:''}${x.free?'':`<button class="tick" aria-pressed="${on}" data-tick="${x.id}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
   const C=cfg(),fl=D.food||[],kc=fl.reduce((a,f)=>a+f.k,0),pr=fl.reduce((a,f)=>a+f.p,0);
   const wk=weekCal(k);
   const lib=foods();
@@ -462,8 +448,21 @@ let beeped=false;
 setInterval(()=>{const t=T();if(!t)return;const el=elapsed(t);const c=$('#clock');if(c){c.textContent=clk(el);const a=$('#arc');if(a){const C=2*Math.PI*130;a.setAttribute('stroke-dashoffset',C*(1-Math.min(1,el/(t.tgt*60000))));if(el>t.tgt*60000)a.setAttribute('stroke','var(--acc)')}}if(!beeped&&!t.paused&&el>=t.tgt*60000&&el<t.tgt*60000+5000){beeped=true;beep();toast('Target reached')}},1000);
 
 /* ---------- BODY ---------- */
+function foodMonths(){return[...new Set(Object.keys(S.docs).filter(k=>/^d-\d{4}-\d{2}-\d{2}$/.test(k)&&(S.docs[k].food||[]).length).map(k=>k.slice(2,9)))].sort().reverse()}
+function monthlyFoodText(month){
+  const dates=Object.keys(S.docs).filter(k=>k.startsWith('d-'+month+'-')&&(S.docs[k].food||[]).length).sort();
+  if(!dates.length)return'';
+  const first=parseD(month+'-01'),lines=[first.toLocaleString('en-GB',{month:'long'})+' Food Intake '+first.getFullYear()];
+  for(const key of dates){
+    const date=key.slice(2),d=parseD(date),fl=S.docs[key].food;
+    lines.push('',(d.getMonth()+1)+'/'+d.getDate()+'/'+String(d.getFullYear()).slice(-2));
+    fl.forEach(f=>lines.push(f.g+'g '+f.f));
+    lines.push('Protein total: '+r0(fl.reduce((sum,f)=>sum+(+f.p||0),0))+'g');
+  }
+  return lines.join('\n')+'\n';
+}
 function vBody(){
-  const C=cfg(),td=dk(new Date());
+  const C=cfg(),td=dk(new Date()),months=foodMonths();
   const ws=Object.keys(S.docs).filter(k=>k.startsWith('d-')&&S.docs[k].w).map(k=>({d:k.slice(2),w:+S.docs[k].w})).sort((a,b)=>a.d.localeCompare(b.d));
   const last=ws[ws.length-1];
   const cal=[...Array(14)].map((_,i)=>{const d=addD(td,i-13);const f=day(d).food||[];return{d,k:f.length?f.reduce((a,x)=>a+x.k,0):null}});
@@ -485,11 +484,12 @@ function vBody(){
   <section class="card"><details><summary>Settings: targets, timetable, food library</summary>
    <form id="cfgf" style="margin-top:12px;display:grid;gap:12px">
     <div class="f2"><div><label for="ck">Calorie target</label><input id="ck" type="number" value="${C.kcal}"></div><div><label for="cp">Protein target (g)</label><input id="cp" type="number" value="${C.prot}"></div><div><label for="cg">Goal weight (kg)</label><input id="cg" type="number" step="0.5" value="${C.goal}"></div><div><label for="cc">Focus categories, comma-separated</label><input id="cc" value="${esc(C.cats)}"></div></div>
-    <div><label for="ct">Timetable: one block per line, "HH:MM Label". Add @ plus a focus category (e.g. @dpp, @networks) for focus blocks, end with ~ for untracked time. For a default description, add indented lines starting with &gt; under that block.</label><textarea id="ct" rows="15">${esc(ttWithDesc(C.tt,C.desc))}</textarea></div>
+    <div><label for="ct">Timetable: one block per line, "HH:MM Label". Add @ plus a focus category (e.g. @dpp, @networks) for focus blocks, end with ~ for untracked time.</label><textarea id="ct" rows="15">${esc(C.tt)}</textarea></div>
     <div><label for="cf">Foods: "Name | kcal per 100 g | protein per 100 g". Changing a value doesn't rewrite days already logged.</label><textarea id="cf" rows="10">${esc(C.foods)}</textarea></div>
     <div class="row"><button class="btn pri">Save settings</button><button type="button" class="btn ghost" id="cfgr">Reset to defaults</button></div></form></details></section>
   <section class="card"><details><summary>Data and account</summary>
    <div style="display:grid;gap:12px;margin-top:12px">
+    <div><label for="foodmonth">Monthly food log</label><div class="row"><select id="foodmonth" style="width:auto;min-width:160px" ${months.length?'':'disabled'}>${months.length?months.map(m=>{const d=parseD(m+'-01');return`<option value="${m}">${d.toLocaleString('en-GB',{month:'long'})} ${d.getFullYear()}</option>`}).join(''):'<option>No food logged</option>'}</select><button class="btn" id="expfood" ${months.length?'':'disabled'}>Download food log</button></div><p class="dim sm" style="margin:6px 0 0">A .txt file with every logged day and its protein total.</p></div>
     <div class="row"><button class="btn" id="exp">Download backup</button><span class="dim sm">Everything except photos. Photos live in your Drive.</span></div>
     <div><label for="impt">Import: paste a backup here</label><textarea id="impt" rows="3"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="imp">Import</button><span class="dim sm">Adds and overwrites matching days, keeps the rest.</span></div></div>
     <div class="row"><button class="btn ghost" id="out">Sign out</button><span class="dim sm">${S.mode==='local'?'':'Synced through Supabase'}</span></div>
@@ -589,26 +589,20 @@ function sheetLater(id){
 function parsePlan(txt){
   const i=txt.indexOf('DAILY-PLAN');if(i<0)return{err:['No DAILY-PLAN block found. Copy the whole block the AI wrote.']};
   let body=txt.slice(i).split('\n').slice(1);const e=body.findIndex(l=>/END-PLAN/.test(l));if(e>=0)body=body.slice(0,e);
-  const P={},err=[],descLines={},descLabs={};let sec=null,lastTask=null;
-  const setLast=l=>{const x=parseTT(l)[0];lastTask=x?{id:x.id,label:x.t+' '+x.lab}:null};
+  const P={},err=[];let sec=null;
   for(const raw of body){
-    const dl=raw.match(/^\s+>\s?(.*)$/);
-    if(dl&&sec==='timetable'&&lastTask){const v=dl[1].trim();if(v){(descLines[lastTask.id]||(descLines[lastTask.id]=[])).push(v);descLabs[lastTask.id]=lastTask.label}continue}
     const l=raw.replace(/^[\s`>*•-]+/,'').replace(/[\s`]+$/,'');if(!l)continue;
     const m=l.match(/^([a-z_]+)\s*:\s*(.*)$/i);
-    if(m&&!/^\d/.test(l)){const key=m[1].toLowerCase();sec=null;lastTask=null;if(key==='timetable'||key==='food'){sec=key;P[key]=[];if(m[2].trim()){const v=m[2].trim();P[key].push(v);if(key==='timetable')setLast(v)}}else P[key]=m[2].trim();continue}
-    if(sec){P[sec].push(l);if(sec==='timetable')setLast(l);else lastTask=null}else lastTask=null;
+    if(m&&!/^\d/.test(l)){const key=m[1].toLowerCase();sec=null;if(key==='timetable'||key==='food'){sec=key;P[key]=[];if(m[2].trim())P[key].push(m[2].trim())}else P[key]=m[2].trim();continue}
+    if(sec)P[sec].push(l);
   }
   let date=(P.date||'tomorrow').toLowerCase();const td=dk(new Date());
   if(date==='today')date=td;else if(date==='tomorrow')date=addD(td,1);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){err.push('Date "'+P.date+'" not understood, use YYYY-MM-DD, today or tomorrow');date=null}
   const out={date,err,docs:{},sum:[]};if(!date)return out;
-  const D=day(date),nd=Object.assign({},D),newDesc={};let C=null;const ck=()=>C||(C=Object.assign({},get('cfg')||{}));
+  const D=day(date),nd=Object.assign({},D);let C=null;const ck=()=>C||(C=Object.assign({},get('cfg')||{}));
   if(P.timetable){const ok=P.timetable.filter(l=>/^\d{1,2}:\d{2}\s+\S/.test(l));P.timetable.filter(l=>!/^\d{1,2}:\d{2}\s+\S/.test(l)).forEach(l=>err.push('Skipped timetable line: '+l));
-    if(ok.length){nd.tt=ok.join('\n');out.sum.push('Timetable for '+fmtD(date)+': '+ok.length+' blocks, '+ok[0].slice(0,5)+' to '+ok[ok.length-1].slice(0,5));
-      for(const id in descLines){const text=descLines[id].join('\n').trim(),x=ok.map(l=>parseTT(l)[0]).find(x=>x.id===id);if(text&&x)newDesc[id]=text}}}
-  const useDefault=P.default_timetable==='yes'&&!!nd.tt;
-  if(!useDefault&&Object.keys(newDesc).length)nd.desc=Object.assign({},D.desc||{},newDesc);
+    if(ok.length){nd.tt=ok.join('\n');out.sum.push('Timetable for '+fmtD(date)+': '+ok.length+' blocks, '+ok[0].slice(0,5)+' to '+ok[ok.length-1].slice(0,5))}}
   if(P.start!=null&&P.start!==''){nd.start=P.start;out.sum.push('Start with: '+P.start)}
   if(P.weight){const w=parseFloat(P.weight);if(w>30&&w<250){nd.w=w;out.sum.push('Weight '+w+' kg')}else err.push('Weight "'+P.weight+'" not understood')}
   if(P.food){const lib=foods(),add=[];
@@ -622,8 +616,7 @@ function parsePlan(txt){
   if(P.kcal_target){const v=parseInt(P.kcal_target);if(v>800&&v<5000){ck().kcal=v;out.sum.push('Calorie target → '+v)}}
   if(P.protein_target){const v=parseInt(P.protein_target);if(v>20&&v<400){ck().prot=v;out.sum.push('Protein target → '+v+' g')}}
   if(P.categories){ck().cats=P.categories;out.sum.push('Focus categories → '+P.categories)}
-  if(useDefault){const CC=ck();CC.tt=nd.tt;if(Object.keys(newDesc).length)CC.desc=Object.assign({},CC.desc||{},newDesc);delete nd.tt;out.sum.push('Saved as your default timetable for every day')}
-  for(const id in newDesc)out.sum.push((useDefault?'Default description':'Description')+' for '+descLabs[id]+':\n'+newDesc[id]);
+  if(P.default_timetable==='yes'&&nd.tt){ck().tt=nd.tt;delete nd.tt;out.sum.push('Saved as your default timetable for every day')}
   if(C)out.docs.cfg=C;
   if(!out.sum.length&&!err.length)err.push('The block had nothing to change');
   return out;
@@ -640,21 +633,11 @@ function sheetAI(){
   $('#aiapply').onclick=()=>{if(!plan)return;$('#layer').innerHTML='';S.day=plan.date;saveMany(plan.docs);toast('Applied');window.scrollTo(0,0)};
   rd(true);
 }
-function sheetTask(id){
-  const x=tt(S.day).find(x=>x.id===id);if(!x)return;
-  const D=day(S.day),own=!!(D.desc&&Object.prototype.hasOwnProperty.call(D.desc,id)),text=descFor(S.day,id);
-  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane" role="dialog" aria-modal="true" aria-labelledby="tdtitle"><h2 id="tdtitle" style="font-size:20px;margin-bottom:6px"><span class="num" style="color:var(--acc)">${x.t}</span> · ${esc(x.lab)}</h2><p class="mut sm" style="margin:0 0 12px">${fmtD(S.day)}</p>
-   <form id="tdf" style="display:grid;gap:12px"><div><label for="tdd">Description</label><textarea id="tdd" rows="9" placeholder="Add steps or notes for this task…" style="resize:vertical">${esc(text)}</textarea></div>
-   <p class="dim sm" style="margin:0">${own?'Saved for this day only. Clear the text and Save to use the default again.':text?'Using the default description. Saving here creates a version for this day only.':'Hidden from the timetable. Tap the task name to see these notes.'}</p>
-   <div class="row"><button class="btn pri">Save</button><button type="button" class="btn ghost" id="tdclose">Close</button></div></form></div></div>`;
-  const close=()=>{$('#layer').innerHTML='';render()};$('#tdclose').onclick=close;$('#sh').onclick=e=>{if(e.target.id==='sh')close()};
-  $('#tdf').onsubmit=e=>{e.preventDefault();const v=$('#tdd').value.trim(),D=day(S.day),desc=Object.assign({},D.desc||{}),nd=Object.assign({},D);if(v)desc[id]=v;else delete desc[id];if(Object.keys(desc).length)nd.desc=desc;else delete nd.desc;$('#layer').innerHTML='';save('d-'+S.day,nd);toast(v?'Description saved':'Description removed')};
-}
 function stateForAI(){
   const td=dk(new Date()),C=cfg(),T=day(td),lines=[];
   lines.push('DAILY-STATE from my Daily app, '+fmtD(td)+' '+parseD(td).getFullYear()+' (today = '+td+')');
-  lines.push('','Today\'s timetable ([x] = done; indented > lines are descriptions):');tt(td).forEach(x=>{lines.push((x.free?'    ':(T.ticks||[]).includes(x.id)?'[x] ':'[ ] ')+x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':''));const d=descFor(td,x.id);if(d)String(d).split('\n').forEach(v=>lines.push('  > '+v))});
-  lines.push('','Default timetable (indented > lines are descriptions):',...ttWithDesc(C.tt,C.desc).split('\n').filter(Boolean));
+  lines.push('','Today\'s timetable ([x] = done):');tt(td).forEach(x=>lines.push((x.free?'    ':(T.ticks||[]).includes(x.id)?'[x] ':'[ ] ')+x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':'')));
+  lines.push('','Default timetable:',...C.tt.split('\n').filter(Boolean));
   lines.push('','Food library (name | kcal per 100 g | protein per 100 g):',...foods().map(f=>f.n+' | '+f.k+' | '+f.p));
   lines.push('','Targets: '+C.kcal+' kcal/day, '+C.prot+' g protein. Focus categories: '+C.cats+'.');
   lines.push('','Last 7 days (date | weight | kcal | protein | focus min | timetable done):');
@@ -684,8 +667,7 @@ $('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=
 function startTimer(cat){S.cat=cat;beeped=false;try{actx=actx||new AudioContext();actx.resume()}catch(e){}const now=Date.now();save('timer',{cat,at:now,first:now,acc:0,paused:false,tgt:S.tgt||25});S.tab='focus';render()}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,img[data-open]');if(!t)return;const d=t.dataset;
-  if(d.task){sheetTask(d.task)}
-  else if(d.tick){const D=day(S.day);const ticks=new Set(D.ticks||[]);ticks.has(d.tick)?ticks.delete(d.tick):ticks.add(d.tick);save('d-'+S.day,Object.assign({},D,{ticks:[...ticks]}))}
+  if(d.tick){const D=day(S.day);const ticks=new Set(D.ticks||[]);ticks.has(d.tick)?ticks.delete(d.tick):ticks.add(d.tick);save('d-'+S.day,Object.assign({},D,{ticks:[...ticks]}))}
   else if(d.day!=null){S.day=d.day==='0'?dk(new Date()):addD(S.day,+d.day);S.food=null;render()}
   else if(d.food!=null){S.food=S.food===+d.food?null:+d.food;render();$('#fg')?.focus()}
   else if(d.del!=null){const D=day(S.day);const f=[...D.food];f.splice(+d.del,1);save('d-'+S.day,Object.assign({},D,{food:f}))}
@@ -710,6 +692,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='aiin')sheetAI();
   else if(t.id==='aiout')copy(stateForAI());
   else if(t.id==='ttdef'){const D=day(S.day);const nd=Object.assign({},D);delete nd.tt;save('d-'+S.day,nd)}
+  else if(t.id==='expfood'){const m=$('#foodmonth').value,txt=monthlyFoodText(m);if(!txt){toast('No food logs for that month');return}const url=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='daily-food-'+m+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
   else if(t.id==='exp'){const o=Object.assign({},S.docs);delete o.timer;const b=new Blob([JSON.stringify({app:'Daily',v:1,at:new Date().toISOString(),docs:o})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='daily-backup-'+dk(new Date())+'.json';document.body.append(a);a.click();a.remove()}
   else if(t.id==='imp'){try{const j=JSON.parse($('#impt').value);const o=j.docs||j;delete o.timer;const n=Object.keys(o).length;if(!n)throw 0;saveMany(o);toast('Imported '+n+' item'+(n===1?'':'s'))}catch(e){toast('That is not a valid backup')}}
   else if(t.id==='out'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to sign out';return}sb.auth.signOut().then(()=>location.reload())}
@@ -730,7 +713,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='ff'){e.preventDefault();const g=parseFloat($('#fg').value);const f=foods()[S.food];if(!f||!(g>0))return;const D=day(S.day);save('d-'+S.day,Object.assign({},D,{food:[...(D.food||[]),{f:f.n.split(',')[0],g,k:f.k*g/100,p:f.p*g/100}]}));S.food=null;render()}
   else if(e.target.id==='laterf'){e.preventDefault();const v=$('#lt').value.trim();if(!v)return;$('#lt').value='';save('l-'+Date.now(),{t:v,at:new Date().toISOString(),done:false});$('#lt')?.focus();toast('Parked')}
   else if(e.target.id==='madd'){e.preventDefault();const mins=parseInt($('#mm').value);if(!(mins>0))return;const date=$('#md').value||dk(new Date());save('s-'+Date.now(),{cat:$('#mc').value,date,start:parseD(date).getTime()+12*36e5,mins});toast('Added')}
-  else if(e.target.id==='cfgf'){e.preventDefault();const parsed=splitTT($('#ct').value),next=Object.assign({},get('cfg')||{},{kcal:+$('#ck').value||1950,prot:+$('#cp').value||140,goal:+$('#cg').value||75,tt:parsed.tt,foods:$('#cf').value,cats:$('#cc').value||'Study'});if(Object.keys(parsed.desc).length)next.desc=parsed.desc;else delete next.desc;save('cfg',next);toast('Settings saved')}
+  else if(e.target.id==='cfgf'){e.preventDefault();save('cfg',{kcal:+$('#ck').value||1950,prot:+$('#cp').value||140,goal:+$('#cg').value||75,tt:$('#ct').value,foods:$('#cf').value,cats:$('#cc').value||'Study'});toast('Settings saved')}
 });
 setInterval(()=>{if(S.tab==='today'&&S.day===dk(new Date())&&!document.activeElement?.matches('input,textarea'))render()},60000);
 render();boot();
