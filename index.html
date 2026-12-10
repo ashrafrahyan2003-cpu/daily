@@ -53,7 +53,7 @@ main{padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:110px;
 .card h2 small{font:500 13px Inter;color:var(--mut);letter-spacing:0}
 .daynav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .pv{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
-.pv li{padding:6px 0;border-top:1px solid var(--line)}
+.pv li{padding:6px 0;border-top:1px solid var(--line);white-space:pre-wrap}
 .pv li.err{color:var(--bad)}
 .ib{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--s1);border:1px solid var(--line)}
 .ib:hover,.btn:hover{border-color:#50545b}
@@ -69,6 +69,9 @@ label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
 .tt li+li{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .tt .t{font:600 15px "Inter Tight";color:var(--mut)}
 .tt .l{font-weight:500}
+.tt .taskname{position:relative;display:inline;text-align:left;font:inherit;font-weight:inherit}
+.tt .taskname::after{content:"";position:absolute;inset:-9px -6px}
+.tt .tdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mut);margin-left:6px;vertical-align:middle}
 .tt .k{font-size:12px;color:var(--dim)}
 .tt li.free .l{color:var(--dim);font-weight:400}
 .tt li.now{background:color-mix(in srgb,var(--acc) 13%,transparent);border-color:transparent}
@@ -154,6 +157,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 .ll li:first-child{border-top:0}
 .ll .tx{font-size:16px;line-height:1.4;overflow-wrap:anywhere;padding-top:3px}
 .ll .tx small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+.ll .latername{position:relative;text-align:left;font:inherit}
+.ll .latername::after{content:"";position:absolute;inset:-8px -5px}
+.ll .tdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mut);margin-left:6px;vertical-align:middle}
 .ll li.done .tx{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--dim)}
 .ll .x{color:var(--dim);width:28px;height:28px;border-radius:8px;margin-top:1px}
 .ll .x:hover{color:var(--bad);background:var(--s2)}
@@ -243,9 +249,20 @@ HiPRO yoghurt | 55 | 10`;
 const S={docs:{},tab:'today',day:dk(new Date()),food:null,mode:'pending',uid:null,note:'',lf:{mod:'',score:'',pass:'PASS',weak:'',next:''},cat:null,vi:-1,timerHint:false};
 const get=id=>S.docs[id];
 const day=k=>get('d-'+k)||{date:k,w:null,ticks:[],food:[],log:''};
-const cfg=()=>Object.assign({kcal:1950,prot:140,goal:75,tt:DEF_TT,foods:DEF_FOODS,cats:'DPP, Networks, Security'},get('cfg')||{});
+const cfg=()=>Object.assign({kcal:1950,prot:140,goal:75,tt:DEF_TT,desc:{},foods:DEF_FOODS,cats:'DPP, Networks, Security'},get('cfg')||{});
 const parseTT=src=>String(src||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);if(!m)return null;let lab=m[3],cat=null,free=false;const c=lab.match(/@([a-z0-9-]+)/i);if(c){cat=c[1].toLowerCase();lab=lab.replace(c[0],'').trim()}if(/~\s*$/.test(lab)){free=true;lab=lab.replace(/~\s*$/,'').trim()}return{h:+m[1],m:+m[2],t:pad(+m[1])+':'+m[2],lab,cat,free,id:lab.toLowerCase().replace(/[^a-z0-9]+/g,'-')}}).filter(Boolean);
 const tt=k=>parseTT((k&&day(k).tt)||cfg().tt);
+function splitTT(src){
+  const lines=[],desc={};let last=null;
+  String(src||'').split('\n').forEach(raw=>{
+    const d=raw.match(/^\s+>\s?(.*)$/);
+    if(d&&last){const v=d[1].trim();if(v)(desc[last]||(desc[last]=[])).push(v);return}
+    lines.push(raw.trimEnd());const x=parseTT(raw)[0];last=x?x.id:null;
+  });
+  const out={};for(const id in desc)out[id]=desc[id].join('\n');return{tt:lines.join('\n'),desc:out};
+}
+function ttWithDesc(src,desc){return String(src||'').split('\n').map(l=>{const x=parseTT(l)[0],text=x&&desc&&desc[x.id];return l+(text?'\n'+String(text).split('\n').map(v=>'  > '+v).join('\n'):'')}).join('\n')}
+function descFor(k,id){const D=day(k);if(D.desc&&Object.prototype.hasOwnProperty.call(D.desc,id))return D.desc[id]||'';const C=cfg();return C.desc&&C.desc[id]||''}
 const foods=()=>cfg().foods.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a.length>=3&&a[0]&&!isNaN(+a[1])).map(a=>({n:a[0],k:+a[1],p:+a[2]||0}));
 const scoreOf=k=>{const items=tt(k).filter(x=>!x.free);const t=day(k).ticks||[];return items.length?items.filter(x=>t.includes(x.id)).length/items.length:0};
 
@@ -371,7 +388,7 @@ function countdowns(){const now=Date.now();return EVENTS.map(([n,t])=>({n,t:new 
 function vToday(){
   const k=S.day,D=day(k),isT=k===dk(new Date()),items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
   const sc=scoreOf(k);
-  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t}</span><span><span class="l">${esc(x.lab)}</span>${x.cat?`<br><span class="k">${esc(catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&isT&&!timerRunning()?`<button class="play" data-start="${x.cat}">Start</button>`:''}${x.free?'':`<button class="tick" aria-pressed="${on}" data-tick="${x.id}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
+  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id),desc=descFor(k,x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t}</span><span><span class="l"><button class="taskname" data-task="${x.id}" aria-haspopup="dialog">${esc(x.lab)}</button>${desc?'<span class="tdot" aria-hidden="true"></span>':''}</span>${x.cat?`<br><span class="k">${esc(catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&isT&&!timerRunning()?`<button class="play" data-start="${x.cat}">Start</button>`:''}${x.free?'':`<button class="tick" aria-pressed="${on}" data-tick="${x.id}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
   const C=cfg(),fl=D.food||[],kc=fl.reduce((a,f)=>a+f.k,0),pr=fl.reduce((a,f)=>a+f.p,0);
   const wk=weekCal(k);
   const lib=foods();
@@ -468,7 +485,7 @@ function vBody(){
   <section class="card"><details><summary>Settings: targets, timetable, food library</summary>
    <form id="cfgf" style="margin-top:12px;display:grid;gap:12px">
     <div class="f2"><div><label for="ck">Calorie target</label><input id="ck" type="number" value="${C.kcal}"></div><div><label for="cp">Protein target (g)</label><input id="cp" type="number" value="${C.prot}"></div><div><label for="cg">Goal weight (kg)</label><input id="cg" type="number" step="0.5" value="${C.goal}"></div><div><label for="cc">Focus categories, comma-separated</label><input id="cc" value="${esc(C.cats)}"></div></div>
-    <div><label for="ct">Timetable: one block per line, "HH:MM Label". Add @ plus a focus category (e.g. @dpp, @networks) for focus blocks, end with ~ for untracked time.</label><textarea id="ct" rows="15">${esc(C.tt)}</textarea></div>
+    <div><label for="ct">Timetable: one block per line, "HH:MM Label". Add @ plus a focus category (e.g. @dpp, @networks) for focus blocks, end with ~ for untracked time. For a default description, add indented lines starting with &gt; under that block.</label><textarea id="ct" rows="15">${esc(ttWithDesc(C.tt,C.desc))}</textarea></div>
     <div><label for="cf">Foods: "Name | kcal per 100 g | protein per 100 g". Changing a value doesn't rewrite days already logged.</label><textarea id="cf" rows="10">${esc(C.foods)}</textarea></div>
     <div class="row"><button class="btn pri">Save settings</button><button type="button" class="btn ghost" id="cfgr">Reset to defaults</button></div></form></details></section>
   <section class="card"><details><summary>Data and account</summary>
@@ -553,31 +570,45 @@ async function shrink(f){try{const bm=await createImageBitmap(f);const s=Math.mi
 const laters=()=>Object.keys(S.docs).filter(k=>k.startsWith('l-')).map(k=>Object.assign({id:k},S.docs[k])).sort((a,b)=>b.at.localeCompare(a.at));
 function vLater(){
   const all=laters(),open=all.filter(x=>!x.done),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
-  const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><span class="tx">${esc(x.t)}<small>${fmtD(x.at.slice(0,10))}</small></span><button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
+  const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><button class="tx latername" data-ltask="${x.id}" aria-haspopup="dialog">${esc(x.t)}${x.desc?'<span class="tdot" aria-hidden="true"></span>':''}<small>${fmtD(x.at.slice(0,10))}</small></button><button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="lwrap"><div class="top"><div><h1>Later</h1><div class="sub">Park it here. Get back to what you were doing.</div></div></div>
    <form class="lin" id="laterf"><input id="lt" autocomplete="off" enterkeyhint="done" placeholder="What came up?" aria-label="New item"><button class="btn pri">Save</button></form>
    ${open.length?`<ul class="ll">${open.map(row).join('')}</ul>`:`<div class="empty"><h3>Nothing parked</h3><p>When something pulls at you mid-task, one line here, then back to work.</p></div>`}
    ${done.length?`<details id="ldd" style="margin-top:22px"${S.ldOpen?' open':''}><summary>Done (${done.length})</summary><ul class="ll">${done.map(row).join('')}</ul></details>`:''}</div>`;
+}
+function sheetLater(id){
+  const x=get(id);if(!x)return;
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane" role="dialog" aria-modal="true" aria-labelledby="ldtitle"><h2 id="ldtitle" style="font-size:20px;margin-bottom:6px">${esc(x.t)}</h2><p class="mut sm" style="margin:0 0 12px">Later · ${fmtD(x.at.slice(0,10))}</p>
+   <form id="ldf" style="display:grid;gap:12px"><div><label for="ldt">Description</label><textarea id="ldt" rows="9" placeholder="Add steps or notes for this item…" style="resize:vertical">${esc(x.desc||'')}</textarea></div>
+   <p class="dim sm" style="margin:0">Hidden from the Later list. Tap the item name whenever you need these notes.</p><div class="row"><button class="btn pri">Save</button><button type="button" class="btn ghost" id="ldclose">Close</button></div></form></div></div>`;
+  const close=()=>{$('#layer').innerHTML='';render()};$('#ldclose').onclick=close;$('#sh').onclick=e=>{if(e.target.id==='sh')close()};
+  $('#ldf').onsubmit=e=>{e.preventDefault();const v=$('#ldt').value.trim(),nd=Object.assign({},get(id));if(v)nd.desc=v;else delete nd.desc;$('#layer').innerHTML='';save(id,nd);toast(v?'Description saved':'Description removed')};
 }
 
 /* ---------- AI hand-off ---------- */
 function parsePlan(txt){
   const i=txt.indexOf('DAILY-PLAN');if(i<0)return{err:['No DAILY-PLAN block found. Copy the whole block the AI wrote.']};
   let body=txt.slice(i).split('\n').slice(1);const e=body.findIndex(l=>/END-PLAN/.test(l));if(e>=0)body=body.slice(0,e);
-  const P={},err=[];let sec=null;
+  const P={},err=[],descLines={},descLabs={};let sec=null,lastTask=null;
+  const setLast=l=>{const x=parseTT(l)[0];lastTask=x?{id:x.id,label:x.t+' '+x.lab}:null};
   for(const raw of body){
+    const dl=raw.match(/^\s+>\s?(.*)$/);
+    if(dl&&sec==='timetable'&&lastTask){const v=dl[1].trim();if(v){(descLines[lastTask.id]||(descLines[lastTask.id]=[])).push(v);descLabs[lastTask.id]=lastTask.label}continue}
     const l=raw.replace(/^[\s`>*•-]+/,'').replace(/[\s`]+$/,'');if(!l)continue;
     const m=l.match(/^([a-z_]+)\s*:\s*(.*)$/i);
-    if(m&&!/^\d/.test(l)){const key=m[1].toLowerCase();sec=null;if(key==='timetable'||key==='food'){sec=key;P[key]=[];if(m[2].trim())P[key].push(m[2].trim())}else P[key]=m[2].trim();continue}
-    if(sec)P[sec].push(l);
+    if(m&&!/^\d/.test(l)){const key=m[1].toLowerCase();sec=null;lastTask=null;if(key==='timetable'||key==='food'){sec=key;P[key]=[];if(m[2].trim()){const v=m[2].trim();P[key].push(v);if(key==='timetable')setLast(v)}}else P[key]=m[2].trim();continue}
+    if(sec){P[sec].push(l);if(sec==='timetable')setLast(l);else lastTask=null}else lastTask=null;
   }
   let date=(P.date||'tomorrow').toLowerCase();const td=dk(new Date());
   if(date==='today')date=td;else if(date==='tomorrow')date=addD(td,1);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){err.push('Date "'+P.date+'" not understood, use YYYY-MM-DD, today or tomorrow');date=null}
   const out={date,err,docs:{},sum:[]};if(!date)return out;
-  const D=day(date),nd=Object.assign({},D);let C=null;const ck=()=>C||(C=Object.assign({},get('cfg')||{}));
+  const D=day(date),nd=Object.assign({},D),newDesc={};let C=null;const ck=()=>C||(C=Object.assign({},get('cfg')||{}));
   if(P.timetable){const ok=P.timetable.filter(l=>/^\d{1,2}:\d{2}\s+\S/.test(l));P.timetable.filter(l=>!/^\d{1,2}:\d{2}\s+\S/.test(l)).forEach(l=>err.push('Skipped timetable line: '+l));
-    if(ok.length){nd.tt=ok.join('\n');out.sum.push('Timetable for '+fmtD(date)+': '+ok.length+' blocks, '+ok[0].slice(0,5)+' to '+ok[ok.length-1].slice(0,5))}}
+    if(ok.length){nd.tt=ok.join('\n');out.sum.push('Timetable for '+fmtD(date)+': '+ok.length+' blocks, '+ok[0].slice(0,5)+' to '+ok[ok.length-1].slice(0,5));
+      for(const id in descLines){const text=descLines[id].join('\n').trim(),x=ok.map(l=>parseTT(l)[0]).find(x=>x.id===id);if(text&&x)newDesc[id]=text}}}
+  const useDefault=P.default_timetable==='yes'&&!!nd.tt;
+  if(!useDefault&&Object.keys(newDesc).length)nd.desc=Object.assign({},D.desc||{},newDesc);
   if(P.start!=null&&P.start!==''){nd.start=P.start;out.sum.push('Start with: '+P.start)}
   if(P.weight){const w=parseFloat(P.weight);if(w>30&&w<250){nd.w=w;out.sum.push('Weight '+w+' kg')}else err.push('Weight "'+P.weight+'" not understood')}
   if(P.food){const lib=foods(),add=[];
@@ -591,7 +622,8 @@ function parsePlan(txt){
   if(P.kcal_target){const v=parseInt(P.kcal_target);if(v>800&&v<5000){ck().kcal=v;out.sum.push('Calorie target → '+v)}}
   if(P.protein_target){const v=parseInt(P.protein_target);if(v>20&&v<400){ck().prot=v;out.sum.push('Protein target → '+v+' g')}}
   if(P.categories){ck().cats=P.categories;out.sum.push('Focus categories → '+P.categories)}
-  if(P.default_timetable==='yes'&&nd.tt){ck().tt=nd.tt;delete nd.tt;out.sum.push('Saved as your default timetable for every day')}
+  if(useDefault){const CC=ck();CC.tt=nd.tt;if(Object.keys(newDesc).length)CC.desc=Object.assign({},CC.desc||{},newDesc);delete nd.tt;out.sum.push('Saved as your default timetable for every day')}
+  for(const id in newDesc)out.sum.push((useDefault?'Default description':'Description')+' for '+descLabs[id]+':\n'+newDesc[id]);
   if(C)out.docs.cfg=C;
   if(!out.sum.length&&!err.length)err.push('The block had nothing to change');
   return out;
@@ -608,11 +640,21 @@ function sheetAI(){
   $('#aiapply').onclick=()=>{if(!plan)return;$('#layer').innerHTML='';S.day=plan.date;saveMany(plan.docs);toast('Applied');window.scrollTo(0,0)};
   rd(true);
 }
+function sheetTask(id){
+  const x=tt(S.day).find(x=>x.id===id);if(!x)return;
+  const D=day(S.day),own=!!(D.desc&&Object.prototype.hasOwnProperty.call(D.desc,id)),text=descFor(S.day,id);
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane" role="dialog" aria-modal="true" aria-labelledby="tdtitle"><h2 id="tdtitle" style="font-size:20px;margin-bottom:6px"><span class="num" style="color:var(--acc)">${x.t}</span> · ${esc(x.lab)}</h2><p class="mut sm" style="margin:0 0 12px">${fmtD(S.day)}</p>
+   <form id="tdf" style="display:grid;gap:12px"><div><label for="tdd">Description</label><textarea id="tdd" rows="9" placeholder="Add steps or notes for this task…" style="resize:vertical">${esc(text)}</textarea></div>
+   <p class="dim sm" style="margin:0">${own?'Saved for this day only. Clear the text and Save to use the default again.':text?'Using the default description. Saving here creates a version for this day only.':'Hidden from the timetable. Tap the task name to see these notes.'}</p>
+   <div class="row"><button class="btn pri">Save</button><button type="button" class="btn ghost" id="tdclose">Close</button></div></form></div></div>`;
+  const close=()=>{$('#layer').innerHTML='';render()};$('#tdclose').onclick=close;$('#sh').onclick=e=>{if(e.target.id==='sh')close()};
+  $('#tdf').onsubmit=e=>{e.preventDefault();const v=$('#tdd').value.trim(),D=day(S.day),desc=Object.assign({},D.desc||{}),nd=Object.assign({},D);if(v)desc[id]=v;else delete desc[id];if(Object.keys(desc).length)nd.desc=desc;else delete nd.desc;$('#layer').innerHTML='';save('d-'+S.day,nd);toast(v?'Description saved':'Description removed')};
+}
 function stateForAI(){
   const td=dk(new Date()),C=cfg(),T=day(td),lines=[];
   lines.push('DAILY-STATE from my Daily app, '+fmtD(td)+' '+parseD(td).getFullYear()+' (today = '+td+')');
-  lines.push('','Today\'s timetable ([x] = done):');tt(td).forEach(x=>lines.push((x.free?'    ':(T.ticks||[]).includes(x.id)?'[x] ':'[ ] ')+x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':'')));
-  lines.push('','Default timetable:',...C.tt.split('\n').filter(Boolean));
+  lines.push('','Today\'s timetable ([x] = done; indented > lines are descriptions):');tt(td).forEach(x=>{lines.push((x.free?'    ':(T.ticks||[]).includes(x.id)?'[x] ':'[ ] ')+x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':''));const d=descFor(td,x.id);if(d)String(d).split('\n').forEach(v=>lines.push('  > '+v))});
+  lines.push('','Default timetable (indented > lines are descriptions):',...ttWithDesc(C.tt,C.desc).split('\n').filter(Boolean));
   lines.push('','Food library (name | kcal per 100 g | protein per 100 g):',...foods().map(f=>f.n+' | '+f.k+' | '+f.p));
   lines.push('','Targets: '+C.kcal+' kcal/day, '+C.prot+' g protein. Focus categories: '+C.cats+'.');
   lines.push('','Last 7 days (date | weight | kcal | protein | focus min | timetable done):');
@@ -642,7 +684,8 @@ $('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=
 function startTimer(cat){S.cat=cat;beeped=false;try{actx=actx||new AudioContext();actx.resume()}catch(e){}const now=Date.now();save('timer',{cat,at:now,first:now,acc:0,paused:false,tgt:S.tgt||25});S.tab='focus';render()}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,img[data-open]');if(!t)return;const d=t.dataset;
-  if(d.tick){const D=day(S.day);const ticks=new Set(D.ticks||[]);ticks.has(d.tick)?ticks.delete(d.tick):ticks.add(d.tick);save('d-'+S.day,Object.assign({},D,{ticks:[...ticks]}))}
+  if(d.task){sheetTask(d.task)}
+  else if(d.tick){const D=day(S.day);const ticks=new Set(D.ticks||[]);ticks.has(d.tick)?ticks.delete(d.tick):ticks.add(d.tick);save('d-'+S.day,Object.assign({},D,{ticks:[...ticks]}))}
   else if(d.day!=null){S.day=d.day==='0'?dk(new Date()):addD(S.day,+d.day);S.food=null;render()}
   else if(d.food!=null){S.food=S.food===+d.food?null:+d.food;render();$('#fg')?.focus()}
   else if(d.del!=null){const D=day(S.day);const f=[...D.food];f.splice(+d.del,1);save('d-'+S.day,Object.assign({},D,{food:f}))}
@@ -658,6 +701,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='tfin'){const x=T();const mins=r0(elapsed(x)/60000);if(mins>=1)save('s-'+Date.now(),{cat:x.cat,date:dk(new Date(x.first)),start:x.first,mins});save('timer',null);toast(mins>=1?'Saved '+mins+' min':'Under a minute, not saved')}
   else if(t.id==='tdisc'){if(t.dataset.sure){save('timer',null);toast('Discarded')}else{t.dataset.sure=1;t.textContent='Tap again to discard'}}
   else if(d.sdel){if(t.dataset.sure)save(d.sdel,null);else{t.dataset.sure=1;t.textContent='?';t.style.color='var(--bad)'}}
+  else if(d.ltask){sheetLater(d.ltask)}
   else if(d.ldone){const x=get(d.ldone);if(x)save(d.ldone,Object.assign({},x,x.done?{done:false,doneAt:null}:{done:true,doneAt:new Date().toISOString()}))}
   else if(d.ldel){if(t.dataset.sure){save(d.ldel,null);toast('Deleted')}else{t.dataset.sure=1;t.textContent='?';t.style.color='var(--bad)'}}
   else if(d.goto){S.day=d.goto;S.tab='today';render();window.scrollTo(0,0)}
@@ -678,7 +722,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='vorig'){const m=memories()[S.vi];if(m&&m.drive)window.open('https://drive.google.com/file/d/'+encodeURIComponent(m.drive)+'/view','_blank','noopener')}
 });
 document.addEventListener('toggle',e=>{if(e.target.id==='ldd')S.ldOpen=e.target.open},true);
-document.addEventListener('keydown',e=>{if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sh')){$('#layer').innerHTML='';render();return}if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
 document.addEventListener('input',e=>{const id=e.target.id,map={lm:'mod',ls:'score',lw:'weak',ln:'next'};if(map[id]){S.lf[map[id]]=e.target.value;const p=$('#llp');if(p)p.textContent=buildLog(S.day);const ok=!!S.lf.mod;['#savelog','[data-copy=built]'].forEach(s=>{const b=$(s);if(b)b.disabled=!ok})}});
 document.addEventListener('change',e=>{if(e.target.id==='nx'){const D=day(S.day);save('d-'+S.day,Object.assign({},D,{next:e.target.value.trim()}));toast('Saved for tomorrow');return}if(e.target.id==='w'){const v=parseFloat(e.target.value);const D=day(S.day);save('d-'+S.day,Object.assign({},D,{w:isNaN(v)?null:Math.round(v*100)/100}))}});
 document.addEventListener('submit',e=>{
@@ -686,7 +730,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='ff'){e.preventDefault();const g=parseFloat($('#fg').value);const f=foods()[S.food];if(!f||!(g>0))return;const D=day(S.day);save('d-'+S.day,Object.assign({},D,{food:[...(D.food||[]),{f:f.n.split(',')[0],g,k:f.k*g/100,p:f.p*g/100}]}));S.food=null;render()}
   else if(e.target.id==='laterf'){e.preventDefault();const v=$('#lt').value.trim();if(!v)return;$('#lt').value='';save('l-'+Date.now(),{t:v,at:new Date().toISOString(),done:false});$('#lt')?.focus();toast('Parked')}
   else if(e.target.id==='madd'){e.preventDefault();const mins=parseInt($('#mm').value);if(!(mins>0))return;const date=$('#md').value||dk(new Date());save('s-'+Date.now(),{cat:$('#mc').value,date,start:parseD(date).getTime()+12*36e5,mins});toast('Added')}
-  else if(e.target.id==='cfgf'){e.preventDefault();save('cfg',{kcal:+$('#ck').value||1950,prot:+$('#cp').value||140,goal:+$('#cg').value||75,tt:$('#ct').value,foods:$('#cf').value,cats:$('#cc').value||'Study'});toast('Settings saved')}
+  else if(e.target.id==='cfgf'){e.preventDefault();const parsed=splitTT($('#ct').value),next=Object.assign({},get('cfg')||{},{kcal:+$('#ck').value||1950,prot:+$('#cp').value||140,goal:+$('#cg').value||75,tt:parsed.tt,foods:$('#cf').value,cats:$('#cc').value||'Study'});if(Object.keys(parsed.desc).length)next.desc=parsed.desc;else delete next.desc;save('cfg',next);toast('Settings saved')}
 });
 setInterval(()=>{if(S.tab==='today'&&S.day===dk(new Date())&&!document.activeElement?.matches('input,textarea'))render()},60000);
 render();boot();
