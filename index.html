@@ -260,7 +260,7 @@ const GCID='589652006565-43flaj8etig44lacn29f62l73eit3apm.apps.googleusercontent
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 let Q={};const CK=()=>'daily-cache-'+S.uid,QK=()=>'daily-q-'+S.uid;
 function persist(){try{localStorage.setItem(CK(),JSON.stringify(S.docs));localStorage.setItem(QK(),JSON.stringify(Q))}catch(e){}}
-function save(id,obj,quiet=false){if(obj===null)delete S.docs[id];else S.docs[id]=obj;Q[id]=obj;persist();quiet?softRender():render();flush()}
+function save(id,obj,quiet=false){if(obj===null)delete S.docs[id];else S.docs[id]=obj;Q[id]=obj;persist();quiet?softRender():render();flush();if(id==='timer')nbPush()}
 function saveMany(o){for(const id in o){S.docs[id]=o[id];Q[id]=o[id]}persist();render();flush()}
 let flushing=false,retry=null;
 async function flush(){
@@ -277,7 +277,7 @@ async function flush(){
 async function pull(){
   try{const {data,error}=await sb.from('docs').select('id,data');if(error)throw error;
     const n={};data.forEach(r=>{n[r.id]=r.data});for(const id in Q){if(Q[id]===null)delete n[id];else n[id]=Q[id]}
-    S.docs=n;persist();softRender()}catch(e){}
+    S.docs=n;persist();softRender();nbPush()}catch(e){}
 }
 let dirty=false;
 function softRender(){const a=document.activeElement;if(a&&a.matches&&a.matches('#main input,#main textarea')){dirty=true;return}render()}
@@ -288,12 +288,18 @@ function listen(){
   chan=sb.channel('docs-'+S.uid).on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
     if(p.eventType==='DELETE'){const o=p.old||{};if(o.user_id&&o.user_id!==S.uid)return;if(o.id&&!(o.id in Q))delete S.docs[o.id]}
     else{const r=p.new;if(!r||r.user_id!==S.uid)return;if(!(r.id in Q))S.docs[r.id]=r.data}
+    if((p.eventType==='DELETE'?(p.old||{}).id:(p.new||{}).id)==='timer')nbPush();
     persist();softRender()}).subscribe();
 }
 function start(uid){
   S.uid=uid;document.body.classList.remove('out');
   try{S.docs=JSON.parse(localStorage.getItem(CK())||'{}');Q=JSON.parse(localStorage.getItem(QK())||'{}')}catch(e){}
-  render();pull().then(flush);listen();
+  const qp=new URLSearchParams(location.search),qt=qp.get('tab'),qa=qp.get('timerAction');
+  if(qt)S.tab=qt;
+  if(qa||qt)history.replaceState(null,'','./');
+  render();pull().then(flush);listen();nbPush();
+  const b=NB();if(b){try{JSON.parse(b.drainActions()||'[]').forEach(p=>nativeAction(p[0],p[1]))}catch(e){}}
+  if(qa)nativeAction(qa);
 }
 async function boot(){
   let data=null;try{data=(await sb.auth.getSession()).data}catch(e){}S.booted=true;
@@ -415,6 +421,16 @@ function trendText(k){const pts=[];for(let i=0;i<7;i++){const w=day(addD(k,-i)).
 const T=()=>get('timer');
 const timerRunning=()=>!!T();
 const elapsed=t=>t?t.acc+(t.paused?0:Date.now()-t.at):0;
+/* --- native Android shell bridge; window.DailyNative exists only inside the wrapper, so everything here is inert in a normal browser --- */
+const NB=()=>{try{return window.DailyNative||null}catch(e){return null}};
+function nbPush(){const b=NB();if(!b)return;try{b.onTimer(JSON.stringify(T()||null))}catch(e){}}
+function nativeAction(a,ts){const x=T();if(!x){nbPush();return}const now=ts||Date.now();
+  if(a==='pause'&&!x.paused)save('timer',Object.assign({},x,{paused:true,acc:x.acc+now-x.at}));
+  else if(a==='resume'&&x.paused)save('timer',Object.assign({},x,{paused:false,at:now}));
+  else if(a==='snooze5'||a==='snooze10'){save('timer',Object.assign({},x,{tgt:x.tgt+(a==='snooze5'?5:10)}));beeped=false}
+  else if(a==='finish'){const mins=r0(elapsed(x)/60000);if(mins>=1)save('s-'+now,{cat:x.cat,date:dk(new Date(x.first)),start:x.first,mins});save('timer',null);toast(mins>=1?'Saved '+mins+' min':'Under a minute, not saved')}
+  else if(a==='open'){S.tab='focus';render()}}
+window.dailyNativeAction=a=>{try{nativeAction(a)}catch(e){}};
 function vFocus(){
   const CS=cats(),keys=Object.keys(CS);if(!S.cat||!CS[S.cat])S.cat=keys[0]||'study';const t=T(),cat=t?t.cat:S.cat,el=elapsed(t),tgt=(t?t.tgt:(S.tgt||25))*60000,frac=Math.min(1,el/tgt),over=el>tgt;
   const R=130,Cc=2*Math.PI*R;
