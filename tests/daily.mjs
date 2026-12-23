@@ -1,0 +1,502 @@
+// Run with Node and Playwright's Chromium installed. All requests are intercepted.
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const html=new URL('../index.html',import.meta.url);
+import fs from 'node:fs';
+import {createServer} from 'node:http';
+
+const BASE='https://daily.test/';
+const pad=n=>String(n).padStart(2,'0');
+const dk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parseD=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const addD=(k,n)=>{const d=parseD(k);d.setDate(d.getDate()+n);return dk(d)};
+const monday=k=>{const d=parseD(k);const w=(d.getDay()+6)%7;return addD(k,-w)};
+const today=dk(new Date());
+const mon=monday(today);
+const at=(k,t)=>{const[h,m]=t.split(':').map(Number);return parseD(k).setHours(h,m,0,0)};
+
+const STUB=`(function(){
+const KEY='server';
+const cache=()=>JSON.parse(localStorage.getItem(KEY)||'{}');
+const write=c=>localStorage.setItem(KEY,JSON.stringify(c));
+window.supabase={createClient:()=>({
+  auth:{
+    getSession:async()=>({data:{session:{user:{id:'test'}}},error:null}),
+    signInWithPassword:async()=>({data:{user:{id:'test'}},error:null}),
+    signUp:async()=>({data:{session:null},error:null}),
+    signOut:async()=>({error:null})
+  },
+  from:()=>({
+    select:()=>({
+      eq(column,value){if(column!=='user_id'||value!=='test')throw Error('account');return this},
+      order(){return this},limit(){return this},gt(k,v){this.after=v;return this},
+      then(resolve){
+        const ids=Object.keys(cache()).sort().filter(id=>!this.after||id>this.after).slice(0,3);
+        resolve(window.offline?{error:'offline'}:{data:ids.map(id=>({id,data:cache()[id]}))});
+      }
+    }),
+    upsert:async row=>{if(window.offline)return {error:'offline'};window.writes=(window.writes||0)+1;const c=cache();c[row.id]=row.data;write(c);return{error:null}},
+    delete:()=>({eq(col,val){if(col==='user_id'&&val==='test')return this;const c=cache();delete c[val];write(c);return{error:null}}})
+  }),
+  channel:()=>({on(){return this},subscribe(){return this}}),
+  storage:{from:()=>({createSignedUrls:async()=>({data:[],error:null}),upload:async()=>({error:null}),remove:async()=>({error:null})})}
+})};
+})();`;
+
+let pass=0,fail=0;
+const ok=(name,cond,extra)=>{if(cond){pass++;console.log('PASS',name)}else{fail++;console.log('FAIL',name,extra==null?'':extra)}};
+
+async function newPage(browser,{cache={},viewport,local,queue,offline=false,touch=false,actions=[]}={}){
+  const ctx=await browser.newContext({serviceWorkers:'block',viewport,acceptDownloads:true,hasTouch:touch,isMobile:touch});
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(4000);
+  page.on('pageerror',e=>{fail++;console.log('PAGEERROR',e.message)});
+  await page.route('**/*',r=>{
+    if(r.request().url()===BASE)return r.fulfill({contentType:'text/html',body:fs.readFileSync(html)});
+    if(r.request().url()===BASE+'supabase.js')return r.fulfill({contentType:'application/javascript',body:STUB});
+    return r.abort();
+  });
+  await page.addInitScript(({cache,local,queue,offline,actions})=>{
+    if(!localStorage.server){
+      localStorage.server=JSON.stringify(cache);
+      if(local)localStorage['daily-cache-test']=JSON.stringify(local);
+      if(queue)localStorage['daily-q-test']=JSON.stringify(queue);
+    }
+    window.offline=offline;
+    if(actions.length)window.DailyNative={onTimer(){},drainActions:()=>JSON.stringify(actions)};
+  },{cache,local,queue,offline,actions});
+  await page.goto(BASE);
+  await page.waitForSelector(offline&&!local?'#retry':'.top');
+  return {ctx,page};
+}
+const readCache=page=>page.evaluate(()=>JSON.parse(localStorage.server));
+const goTab=(page,tab)=>page.click(`nav button[data-tab="${tab}"]`);
+
+const browser=await chromium.launch();
+
+/* ---- T1: neutral defaults for a genuinely new user ---- */
+{
+  const {ctx,page}=await newPage(browser);
+  const body=await page.textContent('main');
+  ok('T1 heading is Today',/\bToday\b/.test(await page.textContent('.top h1')));
+  ok('T1 no Day N',!/Day \d|Day 1/.test(body));
+  ok('T1 no personal content',!/DPP|Networks|Security|Flight to HK|Kwark|HiPRO/.test(body));
+  ok('T1 empty timetable action',await page.isVisible('text=Add your first block'));
+  ok('T1 empty food library action',await page.isVisible('text=Add food'));
+  ok('T1 no goal prompt',!await page.isVisible('#goaladd')&&!await page.isVisible('#goalchip'));
+  await goTab(page,'focus');
+  const cats=await page.$$eval('[data-cat]',bs=>bs.map(b=>b.textContent.trim()));
+  ok('T1 generic categories',JSON.stringify(cats)===JSON.stringify(['Study','Work','Personal']),cats.join(','));
+  await goTab(page,'body');
+  await page.click('#bset summary');
+  ok('T1 targets unset',(await page.inputValue('#ck'))===''&&(await page.inputValue('#cp'))===''&&(await page.inputValue('#cg'))==='');
+  await ctx.close();
+}
+
+{
+  const {ctx,page}=await newPage(browser);
+  await page.click('#ttgo');
+  await page.fill('#blockname','Review');
+  await page.selectOption('#blockcat','work');
+  await page.click('#blockform .pri');
+  ok('First timetable block can start Focus',await page.isVisible('.tt [data-start="work"]'));
+  await page.click('#flgo');
+  await page.fill('#fln','Pear');await page.fill('#flk','50');await page.fill('#flp','1.2');
+  await page.click('#flf .pri');
+  await page.fill('#fg','150');await page.click('#ff .pri');
+  await page.click('[data-fed]');
+  await page.fill('#feg','200');await page.click('#fef .pri');
+  const records=await readCache(page),item=records['d-'+today].food[0];
+  ok('First food log and portion adjustment',item.k===100&&item.p===2.4);
+  ok('New library preserves timetable',records.cfg.tt==='09:00 Review @work');
+  await page.click('[data-day="1"]');ok('Tomorrow heading',(await page.textContent('h1'))==='Tomorrow');
+  await page.click('[data-day="1"]');ok('Full date heading',/^\w+,? \d+ \w+ \d{4}$/.test(await page.textContent('h1')));
+  await ctx.close();
+}
+
+/* ---- T2: seeded personal config survives ---- */
+{
+  const cache={cfg:{kcal:1950,prot:140,goal:75,tt:'09:00 Study block @dpp\n10:00 Break ~',foods:'Rice | 350 | 7',cats:'DPP, Networks'},['d-'+today]:{date:today,w:80,ticks:[],food:[]}};
+  const {ctx,page}=await newPage(browser,{cache});
+  const body=await page.textContent('main');
+  ok('T2 timetable rendered',body.includes('Study block'));
+  ok('T2 category label',body.includes('DPP focus'));
+  ok('T2 food chip',body.includes('Rice'));
+  ok('T2 kcal target shown',body.includes('1950'));
+  ok('T2 weight shown in kg',(await page.textContent('#weight-value'))==='80.00 kg');
+  await goTab(page,'focus');
+  const cats=await page.$$eval('[data-cat]',bs=>bs.map(b=>b.textContent.trim()));
+  ok('T2 categories kept',cats.includes('DPP')&&cats.includes('Networks'),cats.join(','));
+  await ctx.close();
+}
+
+/* ---- T3: old 4-field sessions readable + grouped history ---- */
+{
+  const old1={cat:'dpp',date:mon,start:at(mon,'09:00'),mins:50};           // this week, no end
+  const old2={cat:'networks',date:addD(mon,-10),start:at(addD(mon,-10),'14:00'),mins:30}; // older
+  const cache={cfg:{cats:'DPP, Networks'},'s-1':old1,'s-2':old2};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  const html=await page.content();
+  ok('T3 old session shown',html.includes('50 min'));
+  ok('T3 derived end time',html.includes('09:00–09:50'),(html.match(/\d\d:\d\d–\d\d:\d\d/g)||[]).join(' '));
+  ok('T3 earlier group exists',await page.isVisible('.hist > summary'));
+  await page.click('.hist > summary');
+  const hist=await page.textContent('.hist');
+  ok('T3 month group totals',/0h 30m/.test(hist));
+  ok('T3 older session listed',hist.includes('14:00–14:30'));
+  await page.click('.hist > details > summary');
+  await page.click('.hist .week summary');
+  ok('Month and week expand to a session',await page.isVisible('[data-ssid="s-2"]'));
+  await ctx.close();
+}
+
+/* ---- T4: finishing a timer stores end + active mins ---- */
+{
+  const now=Date.now(),start=now-90*60000;
+  const cache={timer:{cat:'study',at:start,first:start,acc:0,paused:false,tgt:60}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  await page.click('#tfin');
+  const c=await readCache(page);
+  const sid=Object.keys(c).find(k=>k.startsWith('s-'));
+  ok('T4 session saved',!!sid);
+  ok('T4 end recorded',sid&&typeof c[sid].end==='number'&&c[sid].end>c[sid].start);
+  ok('T4 active mins',sid&&c[sid].mins===90,JSON.stringify(c[sid]));
+  ok('T4 timer cleared',!c.timer);
+  await ctx.close();
+}
+
+/* ---- T4b: pause/resume/discards excluded from duration ---- */
+{
+  const now=Date.now(),start=now-60*60000;
+  const cache={timer:{cat:'study',at:now-20*60000,first:start,acc:30*60000,paused:false,tgt:60}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  await page.click('#tfin');
+  const c=await readCache(page);
+  const sid=Object.keys(c).find(k=>k.startsWith('s-'));
+  ok('T4b paused time excluded',sid&&c[sid].mins===50,JSON.stringify(sid&&c[sid].mins));
+  await ctx.close();
+}
+
+/* ---- T5: featured goal countdown ---- */
+{
+  const mk=async goal=>{const {ctx,page}=await newPage(browser,{cache:goal?{goal}:{}});
+    const chip=await page.$('#goalchip');
+    const txt=chip?await chip.textContent():null;
+    await ctx.close();return txt};
+  ok('T5 future countdown',(await mk({name:'Trip',date:addD(today,18)})).includes('18 days to go'));
+  ok('T5 today',(await mk({name:'Trip',date:today})).includes('today'));
+  ok('T5 past = reached',(await mk({name:'Trip',date:addD(today,-1)})).includes('reached'));
+  ok('T5 done state',(await mk({name:'Trip',date:addD(today,-1),done:true})).includes('done'));
+  ok('T5 no goal = no chip',(await mk(null))===null);
+  // create via UI
+  const {ctx,page}=await newPage(browser);
+  await goTab(page,'body');await page.click('#bset summary');await page.click('#goaladd');
+  await page.fill('#gn','Marathon');
+  await page.fill('#gd',addD(today,30));
+  await page.click('#gf .btn.pri');
+  const c=await readCache(page);
+  ok('T5 goal saved via UI',c.goal&&c.goal.name==='Marathon'&&c.goal.date===addD(today,30),JSON.stringify(c.goal));
+  await ctx.close();
+}
+
+/* ---- T6: lb + 12h display, kg storage ---- */
+{
+  const cache={cfg:{unit:'lb',time:'12',cats:'Study'},['d-'+today]:{date:today,w:80,ticks:[],food:[]},
+    's-9':{cat:'study',date:mon,start:at(mon,'13:05'),end:at(mon,'13:35'),mins:30}};
+  const {ctx,page}=await newPage(browser,{cache});
+  ok('T6 weight shown in lb',(await page.textContent('#weight-value'))==='176.4 lb',await page.textContent('#weight-value'));
+  await goTab(page,'focus');
+  ok('T6 12h session times',(await page.content()).includes('1:05 PM'));
+  await goTab(page,'today');
+  await page.click('#weight-value');await page.fill('#wev','180');await page.click('#wef .pri');
+  const c=await readCache(page);
+  ok('T6 stored back as kg',Math.abs(c['d-'+today].w-81.65)<0.01,JSON.stringify(c['d-'+today].w));
+  await ctx.close();
+}
+
+/* ---- T7: weight chart tooltip + single reading ---- */
+{
+  const cache={cfg:{cats:'Study'},['d-'+today]:{date:today,w:80,ticks:[],food:[]}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'body');
+  ok('T7 chart renders with 1 reading',await page.$('#wfig svg')!==null);
+  await page.hover('[data-wpt]');
+  ok('Desktop hover shows tooltip',await page.isVisible('.wtip'));
+  await page.click('[data-wpt]');
+  ok('T7 tooltip on tap',await page.isVisible('.wtip'));
+  ok('T7 tooltip values',(await page.textContent('.wtip')).includes('80.00 kg')&&(await page.textContent('.wtip')).includes('7-day avg'));
+  await page.click('.wtip [data-wedit]');
+  ok('T7 edit sheet opens',await page.isVisible('#wef'));
+  await page.fill('#wev','79.5');
+  await page.click('#wef .btn.pri');
+  const c=await readCache(page);
+  ok('T7 weight edited',c['d-'+today].w===79.5,JSON.stringify(c['d-'+today].w));
+  await ctx.close();
+}
+
+/* ---- T8: food export totals + backup export via download ---- */
+{
+  const cache={cfg:{cats:'Study'},['d-'+today]:{date:today,w:null,ticks:[],food:[{f:'Rice',g:500,k:1750,p:35},{f:'Chicken',g:150,k:201,p:34.5}]},goal:{name:'Trip',date:addD(today,18)}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'body');
+  await page.click('#bdata summary');
+  const dl=await Promise.all([page.waitForEvent('download'),page.click('#expfood')]).then(([d])=>d);
+  const txt=fs.readFileSync(await dl.path(),'utf8');
+  ok('T8 daily total line',txt.includes('Daily total: 1,951 kcal · 70 g protein'),txt.split('\n').find(l=>l.includes('Daily total')));
+  const dl2=await Promise.all([page.waitForEvent('download'),page.click('#exp')]).then(([d])=>d);
+  const j=JSON.parse(fs.readFileSync(await dl2.path(),'utf8'));
+  ok('T8 backup keeps docs incl goal',!!j.docs['d-'+today]&&j.docs.goal&&j.docs.goal.name==='Trip'&&!j.docs.timer);
+  await ctx.close();
+}
+
+/* ---- T9: settings save merges, never wipes other keys ---- */
+{
+  const cache={cfg:{kcal:1950,cats:'DPP',foods:'Rice | 350 | 7',lastCat:'dpp',lastTgt:50}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'body');
+  await page.click('#bset summary');
+  await page.fill('#ck','2000');
+  await page.click('#cfgf .btn.pri');
+  const c=await readCache(page);
+  ok('T9 merge keeps keys',c.cfg.kcal===2000&&c.cfg.cats==='DPP'&&c.cfg.foods==='Rice | 350 | 7'&&c.cfg.lastCat==='dpp'&&c.cfg.lastTgt===50,JSON.stringify(c.cfg));
+  await ctx.close();
+}
+
+/* ---- T10: food library + entry editing, category forms ---- */
+{
+  const cache={cfg:{cats:'Study',foods:'Rice | 350 | 7'},['d-'+today]:{date:today,w:null,ticks:[],food:[{f:'Rice',g:200,k:700,p:14}]}};
+  const {ctx,page}=await newPage(browser,{cache});
+  // library edit
+  await goTab(page,'body');
+  await page.click('#blib summary');
+  await page.click('[data-flib="0"]');
+  await page.fill('#flk','360');
+  await page.click('#flf .btn.pri');
+  let c=await readCache(page);
+  ok('T10 library item edited',c.cfg.foods.includes('Rice | 360 | 7'),c.cfg.foods);
+  // library add
+  await page.fill('#fan','Eggs');await page.fill('#fak','155');await page.fill('#fap','13');
+  await page.click('#fadd .btn');
+  c=await readCache(page);
+  ok('T10 library add',c.cfg.foods.includes('Eggs | 155 | 13'),c.cfg.foods);
+  // entry edit on Today
+  await goTab(page,'today');
+  await page.click('[data-fed="0"]');
+  await page.fill('#feg','250');
+  await page.click('#fef .btn.pri');
+  c=await readCache(page);
+  ok('T10 food entry edited',c['d-'+today].food[0].g===250,JSON.stringify(c['d-'+today].food));
+  // category add via form
+  await goTab(page,'focus');
+  await page.click('#fset summary');
+  await page.fill('#cnew','Reading');
+  await page.click('#catform .btn');
+  c=await readCache(page);
+  ok('T10 category added',c.cfg.cats.includes('Reading'),c.cfg.cats);
+  await ctx.close();
+}
+
+/* ---- T11: session edit sheet + mid-session category change + last-used ---- */
+{
+  const cache={cfg:{cats:'Study, Work',lastCat:'work',lastTgt:90},'s-1':{cat:'study',date:mon,start:at(mon,'09:00'),mins:45}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  ok('T11 last-used preselected',await page.$eval('.cats button[aria-pressed="true"]',b=>b.textContent.trim())==='Work');
+  ok('T11 last-used target',await page.$eval('.seg button[aria-pressed="true"]',b=>b.textContent.trim())==='90');
+  // edit session
+  await page.click('[data-ssid="s-1"]');
+  await page.selectOption('#sec','work');
+  await page.fill('#see','10:15');
+  await page.click('#sesf .btn.pri');
+  let c=await readCache(page);
+  ok('T11 session edited',c['s-1'].cat==='work'&&c['s-1'].mins===75&&c['s-1'].end===at(mon,'10:15'),JSON.stringify(c['s-1']));
+  // start + change category mid-session
+  await page.click('[data-start="work"]');
+  await page.click('[data-tcat="study"]');
+  c=await readCache(page);
+  ok('T11 mid-session cat change',c.timer&&c.timer.cat==='study',JSON.stringify(c.timer&&c.timer.cat));
+  ok('T11 last-used persisted',c.cfg.lastCat==='study'&&c.cfg.lastTgt===90,JSON.stringify({lastCat:c.cfg.lastCat,lastTgt:c.cfg.lastTgt}));
+  await ctx.close();
+}
+
+/* ---- T12: custom duration ---- */
+{
+  const {ctx,page}=await newPage(browser);
+  await goTab(page,'focus');
+  await page.fill('#tcust','35');
+
+  await page.click('[data-start="study"]');
+  const c=await readCache(page);
+  ok('T12 custom duration used',c.timer&&c.timer.tgt===35&&c.cfg.lastTgt===35,JSON.stringify(c.timer&&c.timer.tgt));
+  await ctx.close();
+}
+
+/* ---- T13: no horizontal overflow on a phone viewport ---- */
+{
+  const {ctx,page}=await newPage(browser,{viewport:{width:390,height:844},cache:{cfg:{cats:'Study, Work',tt:'09:00 Block @study',foods:'Rice | 350 | 7'},['d-'+today]:{date:today,w:80,ticks:[],food:[{f:'Rice',g:200,k:700,p:14}]},'s-1':{cat:'study',date:mon,start:at(mon,'09:00'),mins:45},goal:{name:'Trip',date:addD(today,18)}}});
+  for(const tab of ['today','focus','body','later','mem']){
+    await goTab(page,tab);
+    await page.waitForTimeout(250);
+    const w=await page.evaluate(()=>document.documentElement.scrollWidth);
+    ok('T13 no overflow on '+tab,w<=390,'scrollWidth='+w);
+  }
+  await ctx.close();
+}
+
+
+// A fresh installation must not initialize a blank config on a failed read.
+{
+  const cache={cfg:{cats:'Reading',lastTgt:37,unit:'lb',time:'12',tt:'13:10 Read @reading',extra:true}};
+  const {ctx,page}=await newPage(browser,{cache,offline:true});
+  ok('Offline initial read cannot write defaults',!await page.isVisible('#ttgo')&&!await page.evaluate(()=>window.writes));
+  await page.evaluate(()=>{window.offline=false});
+  await page.click('#retry');
+  await page.waitForSelector('[data-start="reading"]');
+  ok('Restored timetable uses saved clock format',(await page.textContent('.tt .t'))==='1:10 PM');
+  await page.click('[data-start="reading"]');
+  const data=await readCache(page);
+  ok('One tap starts with synced target and preserves settings',data.timer.tgt===37&&data.cfg.extra&&data.cfg.unit==='lb');
+  await ctx.close();
+}
+{
+  const id='d-'+today,previous=addD(today,-1),pending={date:today,journal:'Offline text',food:[],w:69};
+  const local={[id]:pending,cfg:{cats:'Reading',foods:'Apple | 54 | 0.3'},['d-'+previous]:{date:previous,log:'local only'}};
+  const {ctx,page}=await newPage(browser,{cache:{[id]:{date:today,journal:'older'}},local,queue:{[id]:pending},offline:true});
+  ok('Offline cached journal restored',await page.inputValue('#journal')===pending.journal);
+  await page.evaluate(()=>{window.offline=false;dispatchEvent(new Event('online'))});
+  await page.waitForFunction(()=>localStorage['daily-q-test']==='{}');
+  ok('Queue wins over remote stale day',(await readCache(page))[id].journal===pending.journal);
+  await page.reload();await page.waitForSelector('[data-food]');
+  const restored=await page.evaluate(()=>JSON.parse(localStorage['daily-cache-test']));
+  ok('Unqueued local records and settings still available',restored['d-'+previous].log==='local only'&&restored.cfg.cats==='Reading');
+  await ctx.close();
+}
+{
+  const start=Date.now()-100*60000,stop=start+50*60000;
+  const timer={cat:'study',first:start,at:start,acc:0,tgt:75,paused:false};
+  const {ctx,page}=await newPage(browser,{cache:{timer},local:{timer},actions:[['pause',start+600000],['resume',start+1800000],['finish',stop]]});
+  const id='s-'+stop;
+  const rec=(await readCache(page))[id];
+  ok('Queued native finish uses button time and excludes pauses',rec.end===stop&&rec.mins===30&&rec.activeMs===1800000);
+  await goTab(page,'focus');
+  await page.click('[data-ssid]');
+  await page.selectOption('#sec','personal');
+  await page.click('#sesf .pri');
+  const after=(await readCache(page))[id];
+  ok('Category-only edit preserves exact time and pauses',after.cat==='personal'&&after.start===start&&after.end===stop&&after.activeMs===rec.activeMs);
+  await ctx.close();
+}
+{
+  const cache={'s-old':{date:today,category:'reading',start:at(today,'09:00'),minutes:17},cfg:{cats:'Reading'}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  ok('Long field names and derived end',(await page.textContent('.sl')).includes('09:00–09:17'));
+  ok('No migration writes on read',!(await page.evaluate(()=>window.writes)));
+  await page.locator('summary',{hasText:'Add a session'}).click();
+  await page.fill('#mst','23:40');await page.fill('#men','00:25');await page.click('#madd button');
+  const data=await readCache(page),entry=Object.values(data).find(x=>x.end);
+  ok('Overnight manual session',entry.mins===45&&entry.end===at(addD(today,1),'00:25'));
+  await ctx.close();
+}
+{
+  const yesterday=addD(today,-1);
+  const cache={cfg:{goal:77.123,unit:'kg',time:'24'},['d-'+today]:{date:today,w:72.4},['d-'+yesterday]:{date:yesterday,w:70.2}};
+  const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:{width:375,height:820}});
+  await goTab(page,'body');
+  await page.tap(`[data-wpt="${today}"]`);
+  ok('Touch highlights point with measurement and mean',(await page.textContent('.wtip')).includes('71.30 kg')&&await page.getAttribute('.selected','data-point')===today);
+  await page.tap(`[data-wpt="${yesterday}"]`);
+  ok('Second tap selects another point',await page.getAttribute('.selected','data-point')===yesterday);
+  await page.tap('#wfig',{position:{x:10,y:15}});
+  ok('Tap blank chart to dismiss',!await page.isVisible('.wtip'));
+  await page.click('#bset summary');
+  for(const unit of ['lb','kg','lb']){
+    await page.selectOption('#cunit',unit);await page.click('#cfgf .pri');
+  }
+  const after=await readCache(page);
+  ok('Unit round trip never rewrites measurements',after.cfg.goal===77.123&&after['d-'+today].w===72.4);
+  await page.fill('#cg','180');await page.click('#cfgf .pri');
+  ok('Edited lb goal converted once',Math.abs((await readCache(page)).cfg.goal-180*.45359237)<1e-8);
+  await ctx.close();
+}
+{
+  const cache={cfg:{cats:'Work',unit:'kg',foods:'Pear | 53 | 0.4',lastTgt:40},goal:{name:'Trip',date:addD(today,1)},
+    ['d-'+today]:{date:today,journal:'Café 🍐',food:[{f:'Pear',k:53,p:.4,g:100}]},
+    's-1':{cat:'work',date:today,start:at(today,'11:00'),end:at(today,'11:45'),mins:40,activeMs:2400000},
+    'l-1':{t:'Book',at:new Date().toISOString()},'m-1':{date:today,at:'12',drive:'file',path:'test/1.jpg',cap:'Pear'}};
+  const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:{width:390,height:844}});
+  ok('Tomorrow goal reads naturally',(await page.textContent('#goalchip')).includes('tomorrow'));
+  await goTab(page,'body');await page.click('#bdata summary');
+  await page.evaluate(()=>{
+    navigator.canShare=()=>true;
+    navigator.share=async({files})=>{window.shared=await files[0].text()};
+  });
+  await page.click('#exp');
+  await page.waitForFunction(()=>window.shared);
+  const backup=await page.evaluate(()=>window.shared);
+  const saved=JSON.parse(backup).docs;
+  ok('Mobile Web Share includes all paged records and photo references',Object.keys(saved).length===6&&saved['m-1'].drive==='file'&&saved['s-1'].activeMs===2400000);
+  await page.evaluate(()=>{window.DailyNative={saveFile:(...args)=>window.file=args}});
+  await page.click('#expfood');
+  const file=await page.evaluate(()=>window.file);
+  ok('Android food picker gets UTF-8 totals',file[0].endsWith('.txt')&&file[1].includes('Daily total: 53 kcal · 0 g protein'));
+  await page.click('#exp');
+  ok('Android JSON can be parsed',await page.evaluate(()=>JSON.parse(window.file[1]).docs['l-1'].t==='Book'));
+  await page.evaluate(()=>{delete window.DailyNative;navigator.share=async()=>{throw Error('failure')}});
+  await page.click('#expfood');
+  ok('Failed mobile share offers readable fallback',await page.isVisible('#exporttext'));
+  await ctx.close();
+  const next=await newPage(browser);
+  await goTab(next.page,'body');await next.page.click('#bdata summary');
+  await next.page.fill('#impt',backup);await next.page.click('#imp');
+  const restored=await readCache(next.page);
+  ok('JSON round trip preserves complete record set',JSON.stringify(restored)===JSON.stringify(saved));
+  await next.page.fill('#impt',JSON.stringify({docs:{cfg:{cats:'Stale'},['d-'+today]:{journal:'Stale'}}}));
+  await next.page.click('#imp');
+  const merged=await readCache(next.page);
+  ok('Backup conflicts keep current settings and journal',merged.cfg.cats==='Work'&&merged['d-'+today].journal==='Café 🍐');
+  await next.ctx.close();
+}
+
+{
+  const cache={'s-legacy':{cat:'research',date:today,mins:25,start:at(today,'09:00')}};
+  const {ctx,page}=await newPage(browser,{cache});
+  await goTab(page,'focus');
+  ok('Previously used categories survive a missing legacy config',await page.isVisible('[data-cat="research"]')&&!await page.isVisible('[data-cat="personal"]'));
+  ok('Legacy categories recovered without writes',!await page.evaluate(()=>window.writes));
+  await ctx.close();
+}
+
+// Exercise the real service worker over loopback with only fixture data.
+{
+  const server=createServer((req,res)=>{
+    const file=req.url==='/'?'index.html':req.url.slice(1);
+    if(!['index.html','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
+      res.writeHead(404);res.end();return;
+    }
+    res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':'application/json');
+    res.end(file==='supabase.js'?STUB:fs.readFileSync(new URL(file,html)));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const ctx=await browser.newContext();
+  try{
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(6000);
+    await page.route('https://**/*',r=>r.abort());
+    await page.addInitScript(()=>{window.offline=!navigator.onLine});
+    await page.goto('http://127.0.0.1:'+server.address().port+'/');
+    await page.waitForFunction(()=>navigator.serviceWorker.controller);
+    await page.fill('#journal','A cached note');
+    await page.locator('#journal').blur();
+    await page.waitForFunction(()=>localStorage['daily-cache-test'].includes('A cached note'));
+    await ctx.setOffline(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    ok('Service worker reloads cached app and journal offline',await page.inputValue('#journal')==='A cached note');
+  }finally{await ctx.close();server.close()}
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+await browser.close();
+process.exit(fail?1:0);

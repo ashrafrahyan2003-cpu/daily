@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <application
         android:label="Daily"
         android:icon="@drawable/icon"
@@ -25,12 +27,12 @@
             </intent-filter>
         </activity>
 
-        <receiver android:name=".ActionReceiver" android:exported="true">
+        <receiver android:name=".ActionReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.ashra.daily.TIMER_ACTION" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".AlarmReceiver" android:exported="true">
+        <receiver android:name=".AlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.ashra.daily.TIMER_ALARM" />
             </intent-filter>
@@ -42,10 +44,5 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <provider
-            android:name=".ShareProvider"
-            android:authorities="com.ashra.daily.shareprovider"
-            android:exported="false"
-            android:grantUriPermissions="true" />
     </application>
 </manifest>

@@ -11,7 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
 import android.provider.Settings;
-import android.util.Base64;
+import android.widget.Toast;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -19,8 +19,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Thin shell: a WebView showing the live Daily site, plus the "DailyNative"
@@ -146,6 +146,54 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private static final int EXPORT_DOCUMENT = 42;
+    private String pendingExport;
+
+    // Use the system picker so backups can go directly to Files or Drive.
+    // The exported text never needs to live in a publicly accessible cache.
+    private void chooseDestination(String name, String content, String type) {
+        if (pendingExport != null) {
+            Toast.makeText(this, "Finish the current export first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            pendingExport = content;
+            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(type)
+                    .putExtra(Intent.EXTRA_TITLE, name);
+            startActivityForResult(save, EXPORT_DOCUMENT);
+        } catch (RuntimeException e) {
+            pendingExport = null;
+            Toast.makeText(this, "Cannot open the file picker. Try exporting in your browser.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent result) {
+        super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode != EXPORT_DOCUMENT) return;
+        String text = pendingExport;
+        pendingExport = null;
+        if (resultCode == RESULT_CANCELED) return;
+        Uri uri = result == null ? null : result.getData();
+        if (resultCode != RESULT_OK || uri == null || text == null) {
+            Toast.makeText(this, "Export interrupted. Please export again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new java.io.IOException();
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Could not write the file. Check storage or try another folder.", Toast.LENGTH_LONG).show());
+                return;
+            }
+            runOnUiThread(() -> Toast.makeText(this, "Export complete", Toast.LENGTH_SHORT).show());
+        }, "DailyExport").start();
+    }
+
     public class Bridge {
         @JavascriptInterface
         public void onTimer(String json) {
@@ -158,30 +206,11 @@ public class MainActivity extends Activity {
             return TimerStore.drain(MainActivity.this);
         }
 
-        /** Writes an export to cache and opens the system share sheet. Returns false on failure. */
         @JavascriptInterface
-        public boolean shareFile(String name, String base64, String mime) {
-            try {
-                String safe = name == null || name.isEmpty() ? "daily-export"
-                        : name.replaceAll("[^A-Za-z0-9._-]", "_");
-                byte[] data = Base64.decode(base64, Base64.DEFAULT);
-                File dir = ShareProvider.dir(MainActivity.this);
-                if (!dir.exists() && !dir.mkdirs()) return false;
-                File f = new File(dir, safe);
-                FileOutputStream out = new FileOutputStream(f);
-                out.write(data);
-                out.close();
-                Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
-                send.putExtra(Intent.EXTRA_STREAM, ShareProvider.uriFor(safe));
-                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                Intent chooser = Intent.createChooser(send, safe);
-                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                runOnUiThread(() -> startActivity(chooser));
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+        public void saveFile(String name, String text, String type) {
+            if (text == null || name == null || !name.matches("daily-[0-9a-z-]+[.](json|txt)")) return;
+            String mime = name.endsWith(".json") ? "application/json" : "text/plain";
+            runOnUiThread(() -> chooseDestination(name, text, mime));
         }
     }
 }

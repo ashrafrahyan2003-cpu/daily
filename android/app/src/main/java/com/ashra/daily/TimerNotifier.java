@@ -44,7 +44,7 @@ public class TimerNotifier {
 
     private static String mmss(long ms) {
         long s = Math.max(0, ms / 1000);
-        return String.format("%02d:%02d", s / 60, s % 60);
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", s / 60, s % 60);
     }
 
     /** ringing=true shows the high-priority alarm card; otherwise picks running/paused/done from the state. */
@@ -62,10 +62,12 @@ public class TimerNotifier {
                     .setContentTitle("Focus target reached")
                     .setContentText("Stop to save the session, or keep going")
                     .setCategory(Notification.CATEGORY_ALARM)
-                    .setFullScreenIntent(openPi(c), true)
                     .addAction(new Notification.Action.Builder(null, "Stop", actPi(c, "finish", 3)).build())
                     .addAction(new Notification.Action.Builder(null, "+5 min", actPi(c, "snooze5", 4)).build())
                     .addAction(new Notification.Action.Builder(null, "+10 min", actPi(c, "snooze10", 5)).build());
+            if (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()) {
+                b.setFullScreenIntent(openPi(c), true);
+            }
         } else if (s.paused) {
             b = new Notification.Builder(c, CH_TIMER)
                     .setContentTitle("Focus paused")
