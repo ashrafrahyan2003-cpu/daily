@@ -11,12 +11,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import java.io.File;
+import java.io.FileOutputStream;
 
 /**
  * Thin shell: a WebView showing the live Daily site, plus the "DailyNative"
@@ -152,6 +156,32 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String drainActions() {
             return TimerStore.drain(MainActivity.this);
+        }
+
+        /** Writes an export to cache and opens the system share sheet. Returns false on failure. */
+        @JavascriptInterface
+        public boolean shareFile(String name, String base64, String mime) {
+            try {
+                String safe = name == null || name.isEmpty() ? "daily-export"
+                        : name.replaceAll("[^A-Za-z0-9._-]", "_");
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                File dir = ShareProvider.dir(MainActivity.this);
+                if (!dir.exists() && !dir.mkdirs()) return false;
+                File f = new File(dir, safe);
+                FileOutputStream out = new FileOutputStream(f);
+                out.write(data);
+                out.close();
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                send.putExtra(Intent.EXTRA_STREAM, ShareProvider.uriFor(safe));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(send, safe);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> startActivity(chooser));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
     }
 }

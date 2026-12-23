@@ -42,5 +42,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="com.ashra.daily.shareprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
