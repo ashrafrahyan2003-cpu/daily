@@ -13,6 +13,7 @@ import android.os.Message;
 import android.provider.Settings;
 import android.widget.Toast;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -33,6 +34,8 @@ public class MainActivity extends Activity {
     static volatile boolean foreground;
 
     WebView web;
+    private final MemoryPicker picker = new MemoryPicker(this);
+    private final DriveAccess drive = new DriveAccess(this);
     volatile boolean jsReady;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -58,6 +61,12 @@ public class MainActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                return picker.show(view, callback, params);
+            }
+
+            @Override
             public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, Message resultMsg) {
                 // window.open (e.g. Drive originals) goes to the real browser
                 WebView tmp = new WebView(view.getContext());
@@ -74,6 +83,7 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "DailyNative");
+        drive.attach(web);
         setContentView(web);
         web.loadUrl(urlFor(getIntent()));
     }
@@ -97,7 +107,8 @@ public class MainActivity extends Activity {
     /** Delivers a lock-screen action to the live page. Returns false when the page is not ready. */
     boolean deliverAction(String act) {
         if (web == null || !jsReady) return false;
-        web.evaluateJavascript("window.dailyNativeAction&&window.dailyNativeAction('" + act + "')", null);
+        web.evaluateJavascript("window.dailyNativeAction&&window.dailyNativeAction("
+                + org.json.JSONObject.quote(act) + ")", null);
         return true;
     }
 
@@ -142,6 +153,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (alive == this) alive = null;
+        picker.cancel();
         if (web != null) web.destroy();
         super.onDestroy();
     }
@@ -172,6 +184,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (picker.result(requestCode, resultCode, result)) return;
+        if (drive.result(requestCode, resultCode, result)) return;
         if (requestCode != EXPORT_DOCUMENT) return;
         String text = pendingExport;
         pendingExport = null;

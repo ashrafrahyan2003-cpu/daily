@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const html=new URL('../index.html',import.meta.url);
 import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:http';
 
 const BASE='https://daily.test/';
@@ -39,7 +40,10 @@ window.supabase={createClient:()=>({
     delete:()=>({eq(col,val){if(col==='user_id'&&val==='test')return this;const c=cache();delete c[val];write(c);return{error:null}}})
   }),
   channel:()=>({on(){return this},subscribe(){return this}}),
-  storage:{from:()=>({createSignedUrls:async()=>({data:[],error:null}),upload:async()=>({error:null}),remove:async()=>({error:null})})}
+  storage:{from:()=>({createSignedUrls:async paths=>({data:paths.map(path=>({path,signedUrl:'https://daily.test/preview.jpg'})),error:null}),upload:async(path,blob)=>{
+    window.lastUpload={path,type:blob.type};
+    return {error:window.failPreview?{message:'preview unavailable'}:null};
+  },remove:async()=>({error:null})})}
 })};
 })();`;
 
@@ -467,6 +471,46 @@ const browser=await chromium.launch();
   await goTab(page,'focus');
   ok('Previously used categories survive a missing legacy config',await page.isVisible('[data-cat="research"]')&&!await page.isVisible('[data-cat="personal"]'));
   ok('Legacy categories recovered without writes',!await page.evaluate(()=>window.writes));
+  await ctx.close();
+}
+
+// No personal photos or live Google credentials are used.
+for(const native of [true,false]){
+  const {ctx,page}=await newPage(browser);
+  let originals=0;
+  await page.evaluate(native=>{
+    if(native){
+      window.DailyNative={};
+      window.DailyDrive={postMessage(){this.onmessage({data:JSON.stringify({token:'test'})})}};
+    }else{
+      window.google={accounts:{oauth2:{initTokenClient:({callback,scope})=>({
+        requestAccessToken(){callback({access_token:'test',expires_in:3600,scope})}
+      })}}};
+    }
+    window.failPreview=true;
+  },native);
+  await page.route('https://www.googleapis.com/**',r=>{
+    const req=r.request();
+    const headers={'access-control-allow-origin':'*','access-control-expose-headers':'Location'};
+    if(req.url().includes('uploadType=resumable')){
+      if(req.postData().includes('.png'))originals++;
+      return r.fulfill({headers:{...headers,Location:'https://www.googleapis.com/fixture'},body:''});
+    }
+    return r.fulfill({headers,json:req.url().includes('?q=')?{files:[]}:{id:'fixture'}});
+  });
+  await goTab(page,'mem');await page.click('#drive-connect');
+  await page.waitForSelector('a[href*="drive.google.com/drive/folders/fixture"]');
+  ok('Drive folder verified via '+(native?'native bridge':'web consent'),(await page.textContent('#drive-status')).includes('Drive connected'));
+  await page.click('#addm');
+  await page.setInputFiles('#mfile',fileURLToPath(new URL('../icon-192.png',import.meta.url)));
+  await page.fill('#mcap','A memory');
+  await page.click('#msave');
+  await page.waitForFunction(()=>document.querySelector('#mstat')?.textContent.includes('Original saved'));
+  ok('Partial upload preserves draft and does not publish an incomplete memory',!(Object.keys(await readCache(page)).some(k=>k.startsWith('m-')))&&await page.inputValue('#mcap')==='A memory');
+  await page.evaluate(()=>window.failPreview=false);await page.click('#msave');
+  await page.waitForSelector('figcaption');
+  const rec=Object.values(await readCache(page)).find(r=>r.drive);
+  ok('Retry reuses original and saves JPEG preview',originals===1&&rec.cap==='A memory'&&rec.path.startsWith('test/m-')&&await page.evaluate(()=>window.lastUpload.type==='image/jpeg'));
   await ctx.close();
 }
 
