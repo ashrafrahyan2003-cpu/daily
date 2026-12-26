@@ -40,7 +40,7 @@ window.supabase={createClient:()=>({
     delete:()=>({eq(col,val){if(col==='user_id'&&val==='test')return this;const c=cache();delete c[val];write(c);return{error:null}}})
   }),
   channel:()=>({on(){return this},subscribe(){return this}}),
-  storage:{from:()=>({createSignedUrls:async paths=>({data:paths.map(path=>({path,signedUrl:'https://daily.test/preview.jpg'})),error:null}),upload:async(path,blob)=>{
+  storage:{from:()=>({createSignedUrls:async paths=>({data:paths.map(path=>({path,signedUrl:'https://daily.test/preview.jpg?'+path})),error:null}),upload:async(path,blob)=>{
     window.lastUpload={path,type:blob.type};
     return {error:window.failPreview?{message:'preview unavailable'}:null};
   },remove:async()=>({error:null})})}
@@ -373,7 +373,7 @@ const browser=await chromium.launch();
   await page.evaluate(()=>{window.offline=false;dispatchEvent(new Event('online'))});
   await page.waitForFunction(()=>localStorage['daily-q-test']==='{}');
   ok('Queue wins over remote stale day',(await readCache(page))[id].journal===pending.journal);
-  await page.reload();await page.waitForSelector('[data-food]');
+  await page.reload();await page.click('#all-food');await page.waitForSelector('[data-food]');
   const restored=await page.evaluate(()=>JSON.parse(localStorage['daily-cache-test']));
   ok('Unqueued local records and settings still available',restored['d-'+previous].log==='local only'&&restored.cfg.cats==='Reading');
   await ctx.close();
@@ -511,6 +511,133 @@ for(const native of [true,false]){
   await page.waitForSelector('figcaption');
   const rec=Object.values(await readCache(page)).find(r=>r.drive);
   ok('Retry reuses original and saves JPEG preview',originals===1&&rec.cap==='A memory'&&rec.path.startsWith('test/m-')&&await page.evaluate(()=>window.lastUpload.type==='image/jpeg'));
+  await ctx.close();
+}
+
+// Real touch sequences in a disposable browser with the Supabase fixture.
+const phone={width:390,height:844};
+async function swipe(page,locator,start,end,hold=0){
+  const el=page.locator(locator).first();
+  await el.evaluate(x=>x.scrollIntoView({block:'center'}));
+  const box=await el.boundingBox(),cdp=await page.context().newCDPSession(page);
+  const send=(type,f)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width*f,y:box.y+box.height*.47}]});
+  await send('touchStart',start);
+  if(hold)await page.waitForTimeout(hold);
+  for(let i=1;i<=8;i++)await send('touchMove',start+(end-start)*i/8);
+  await send('touchEnd',end);
+  await cdp.detach();
+}
+const oldFood={f:'Rice',g:100,k:204,p:3};
+const names=['Rice','Bread','Milk','Chicken','Beans','Oats','Butter','Cheese'];
+const library=names.map(n=>n+' | 212 | 9').join('\n');
+{
+  const cache={cfg:{kcal:2000,foods:library},['d-'+today]:{date:today,food:[oldFood],journal:'keep me'}};
+  const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:phone});
+  ok('No automatic pins or data migration',!await page.isVisible('[data-food]')&&!await page.evaluate(()=>window.writes));
+  await page.tap('#all-food');await goTab(page,'body');await goTab(page,'today');
+  ok('Expanded food selection survives tab changes',await page.isVisible('[data-food]'));
+  const entry=async mins=>{
+    await page.evaluate(m=>{window.realNow??=Date.now;Date.now=()=>window.realNow()+m*60000},mins);
+    await page.tap('[data-food="2"]');await page.fill('#fg','100');await page.tap('#ff .pri');
+  };
+  await entry(0);await entry(25);await entry(65);
+  const getDay=async()=> (await readCache(page))['d-'+today];
+  const d=await getDay(),id=d.food[1].meal;
+  ok('Rolling window, 65 minutes cooking with no gap over 45',id&&d.food.slice(1).every(f=>f.meal===id));
+  ok('Legacy nutrition and journal untouched',JSON.stringify(d.food[0])===JSON.stringify(oldFood)&&d.journal==='keep me');
+  await page.tap('[data-time="'+id+'"]');
+  await page.locator('.timefield').evaluate(el=>{el.value='13:55';el.dispatchEvent(new Event('change'))});
+  await entry(70);
+  ok('Manual meal time survives new entries',(await getDay()).meals[id].manual==='13:55'&&(await getDay()).food[4].meal===id);
+  await entry(116);
+  const after=await getDay(),other=after.food[5].meal;
+  ok('46-minute gap starts a different group',other!==id);
+  await page.evaluate(()=>document.querySelector('.meals').scrollIntoView({block:'center'}));
+  const src=await page.locator('[data-fed="5"]').boundingBox(),dest=await page.locator('[data-time="'+id+'"]').boundingBox();
+  const cdp=await ctx.newCDPSession(page);
+  const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  await touch('touchStart',src.x+12,src.y+15);await page.waitForTimeout(430);
+  await touch('touchMove',dest.x+12,dest.y+10);await page.waitForTimeout(550);await touch('touchEnd');
+  const moved=await getDay();
+  ok('Long-press drag reassigns without changing timestamps',moved.food[5].meal===id&&moved.food[5].loggedAt===after.food[5].loggedAt);
+  if(await page.isVisible('#undo-food'))await page.tap('#undo-food');
+  ok('Undo restores groups and time',JSON.stringify((await getDay()).food)===JSON.stringify(after.food));
+  await page.tap('[data-togglemeal="'+id+'"] >> nth=0');
+  await page.locator('.meals').evaluate(el=>el.scrollIntoView({block:'center'}));
+  const ingredient=await page.locator('[data-fed="1"]').boundingBox();
+  await touch('touchStart',ingredient.x+12,ingredient.y+15);
+  await page.locator('.newmeal').waitFor({state:'visible'});
+  const split=await page.locator('.newmeal').boundingBox();
+  await touch('touchMove',split.x+40,split.y+20);await page.waitForTimeout(100);await touch('touchEnd');
+  const grouped=await getDay();
+  ok('Manual split creates a separate group without touching nutrition',grouped.food[1].meal!==id&&grouped.food[1].k===after.food[1].k&&grouped.foodSession.at===after.foodSession.at);
+  await page.evaluate(()=>{Date.now=()=>window.realNow()+170*60000});
+  await goTab(page,'body');await goTab(page,'today');
+  ok('Collapse only on returning after inactivity',!await page.isVisible('[data-food]'));
+  await goTab(page,'body');await page.click('#blib summary');
+  await page.click('[data-flib="0"]');await page.check('#flpin');await page.fill('#flk','222');await page.click('#flf .pri');
+  await page.click('#bulk');const text=await page.inputValue('#foodtext');
+  ok('Bulk editor sees individual changes',text.startsWith('Rice | 222 | 9'));
+  await page.fill('#foodtext',text+'\nBroken');await page.click('#reviewfoods');
+  ok('Bad paste rejected',(await page.textContent('#bulkstatus')).includes('Invalid line')&&(await readCache(page)).cfg.foods===text);
+  const updated=text.replace('222','290').replace('Beans | 212 | 9','Egg | 120 | 10');
+  await page.fill('#foodtext',updated);await page.click('#reviewfoods');
+  ok('Review counts before saving',(await page.textContent('#bulkstatus')).includes('1 added · 1 updated · 1 removed')&&(await readCache(page)).cfg.foods===text);
+  await page.click('#reviewfoods');
+  ok('Bulk save updates library while preserving past meals and pin',(await readCache(page)).cfg.foods===updated&&(await readCache(page)).cfg.foodPins[0]==='Rice'&&(await getDay()).food[0].k===204);
+  await ctx.close();
+}
+{
+  const cache={cfg:{kcal:2000,foods:library,foodPins:names.slice(0,7)}};
+  for(let i=0;i<42;i++){
+    const date=addD(today,-i);
+    cache['d-'+date]={date,w:75+i*.06,food:i===3?[]:[{...oldFood,k:1600+i*21}]};
+  }
+  const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:phone});
+  ok('Seven pinned, no hard limit',await page.locator('#favorites button').count()===7);
+  await swipe(page,'#favorites button',.5,1.55,420);
+  ok('Reordering pins leaves the library intact',(await readCache(page)).cfg.foodPins[0]==='Bread'&&(await readCache(page)).cfg.foods===library);
+  await goTab(page,'body');
+  await swipe(page,'#wfig',.14,.8);
+  ok('Weight scrub follows touch',await page.locator('.wguide').count()===1&&await page.getAttribute('.selected','data-point')>=addD(today,-7));
+  await swipe(page,'#calplot',.15,.75,260);
+  ok('Hold and glide selects day without scrolling',await page.getAttribute('#calplot .active','data-date')===addD(today,-3)&&await page.innerText('#calinfo').then(t=>t.includes('Not logged')));
+  await swipe(page,'#calplot',.18,.75);await page.waitForTimeout(550);
+  ok('Free swipe snaps to older 14 whole days',await page.locator('.cal .b').count()===14&&await page.getAttribute('.cal .b:last-of-type','data-date')<today);
+  await page.reload();await goTab(page,'body');
+  ok('Reopen returns to latest 14',await page.getAttribute('.cal .b:last-of-type','data-date')===today);
+  await page.click('#targets summary');await page.selectOption('#scope','since');
+  await page.fill('#goald',addD(today,-6));await page.fill('#goalv','1950');await page.click('#daygoal .pri');
+  await page.click('#targets summary');await page.fill('#goald',addD(today,-2));await page.fill('#goalv','1750');await page.click('#daygoal .pri');
+  const state=await readCache(page);
+  ok('Stepped goals and single-day exception',state.cfg.kcal===1950&&state['d-'+addD(today,-2)].kcalGoal===1750&&state['d-'+addD(today,-2)].w===75.12&&(await page.getAttribute('.steps path','d')).includes('V'));
+  await page.tap('#calplot',{position:{x:260,y:80}});
+  ok('Fixed calorie readout reports daily goal',(await page.innerText('#calinfo')).includes('1750'));
+  await page.tap('#calplot',{position:{x:14,y:80}});
+  ok('Old days identify the original target as a reference',(await page.innerText('#calinfo')).includes('Reference 2000'));
+  await ctx.close();
+}
+{
+  const photos=Array.from({length:8},(_,i)=>({date:addD(today,-i),cap:'A memory '+i,path:'test/p'+i+'.jpg',at:String(i)}));
+  const cache=Object.fromEntries(photos.map((p,i)=>['m-'+i,p]));
+  const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:phone});
+  await page.route(/preview\.jpg/,r=>{
+    const height=r.request().url().includes('p1.jpg')?150:420;
+    return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="'+height+'"><rect width="300" height="420" fill="teal"/></svg>'});
+  });
+  await goTab(page,'mem');
+  await page.waitForFunction(()=>{
+    const els=[...document.querySelectorAll('.post')];
+    return els.length===8&&els.every(e=>e.querySelector('img')?.naturalWidth)&&els[2].getBoundingClientRect().left===els[1].getBoundingClientRect().left;
+  });
+  const positions=()=>page.locator('.post').evaluateAll(posts=>posts.map(el=>{const b=el.getBoundingClientRect();return [Math.round(b.left),b.top,b.bottom]}));
+  // Natural sizes arrive before the ResizeObserver callback for the frame.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const p=await positions();
+  ok('Two columns on phone, no overlap',new Set(p.map(x=>x[0])).size===2&&p.every(([x,t],i)=>p.slice(0,i).every(([left,,bottom])=>left!==x||bottom<=t)));
+  await page.tap('[data-open="0"]');ok('Gallery opens fullscreen viewer',await page.isVisible('.viewer'));await page.tap('#vclose');
+  await page.setViewportSize({width:1500,height:950});await page.waitForFunction(()=>new Set([...document.querySelectorAll('.post')].map(e=>e.getBoundingClientRect().left)).size===5);
+  ok('Five columns on desktop, no migration writes',!await page.evaluate(()=>window.writes));
   await ctx.close();
 }
 

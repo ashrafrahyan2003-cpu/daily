@@ -210,6 +210,11 @@ public class MainActivity extends Activity {
 
     public class Bridge {
         @JavascriptInterface
+        public void tick() {
+            runOnUiThread(() -> web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK));
+        }
+
+        @JavascriptInterface
         public void onTimer(String json) {
             runOnUiThread(() -> applyTimerJson(json));
         }
