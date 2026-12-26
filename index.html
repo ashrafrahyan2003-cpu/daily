@@ -150,7 +150,7 @@ main,.grid2,.grid2>*{min-width:0}
 #foodcard .tot{grid-template-columns:repeat(auto-fit,minmax(27%,1fr));gap:6px;margin:0}
 #foodcard .tot div{padding:9px}
 #foodcard .tot b{font-size:clamp(17px,4.7vw,22px)}
-#foodcard .tot span{display:block;line-height:1.35;margin-top:3px}
+#foodcard .tot div>span{display:block;line-height:1.35;margin-top:3px}
 #foodcard .meter{height:5px}
 #foodcard .remaining{margin-top:5px;text-align:right;font-size:12px;color:var(--mut)}
 #foodcard .chooser{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
@@ -171,6 +171,28 @@ input.timefield{width:115px;padding:4px}
 .meals .fl li{font-size:13px;gap:6px;grid-template-columns:minmax(0,1fr) auto auto;padding:2px 0;border:0}
 .meals .sbtn{min-height:36px}
 .meals .num{white-space:nowrap}
+/* Today uses two independent stacks on wide screens. */
+.wide-label,.mouse-hint{display:none}
+@media(hover:hover) and (pointer:fine){
+  .mouse-hint{display:inline}
+  .touch-hint{display:none}
+}
+@media(min-width:1000px){
+  main:has(.today-plan){max-width:1280px}
+  .wide-label{display:inline}
+  .compact-label{display:none}
+  #foodcard .chooser:has(#all-food):has(#copyy){
+    display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px
+  }
+  #foodcard #favorites{grid-column:1/-1}
+  #foodcard #more-food{grid-column:1/-1;grid-row:3;margin:10px 0 0}
+  #foodcard #all-food{margin:0;text-align:left}
+  #foodcard #copyy{height:34px;padding:0 10px;font-size:13px}
+  #foodcard .fl li{grid-template-columns:minmax(0,1fr) 8ch 6ch;column-gap:14px;padding:0}
+  #foodcard .fl .num{text-align:right}
+  #foodcard .fl .sbtn{min-height:30px}
+  #foodcard .fl{margin-bottom:4px}
+}
 [data-fed],[data-pinorder],#favorites button,.food-drag,#wfig,.cal{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .newmeal{display:none;text-align:center;padding:12px;border:1px dashed var(--dim);color:var(--mut);border-radius:10px;font-size:14px}
 .dragging .newmeal{display:block;position:absolute;bottom:calc(100% - 24px);width:100%;background:var(--s1);z-index:1}
@@ -787,6 +809,15 @@ function endDayCard(k,D,td){
   const fields=`<div><label for="journal">What actually happened</label><textarea id="journal" rows="8" style="min-height:180px;resize:vertical;line-height:1.6">${esc(D.journal||'')}</textarea></div><div><label for="nx">Tomorrow starts with</label><input id="nx" value="${esc(D.next||'')}"><p class="dim sm" style="margin:6px 0 0">Shows at the top of the next day when you open the app.</p></div>`;
   return k<td&&!D.journal?`<details class="card endday"><summary>End of day: no entry</summary><div style="display:grid;gap:12px;margin-top:12px">${fields}</div></details>`:`<section class="card endday"><h2>End of day</h2><div style="display:grid;gap:12px">${fields}</div></section>`;
 }
+const wideToday=matchMedia('(min-width:1000px)');
+function placeJournal(){
+  const journal=$('.endday'),column=$(wideToday.matches?'.today-plan':'.today-health');
+  if(!column||!journal||column===journal.parentElement)return;
+  // Keep the existing form and any unsaved input when a window is resized.
+  if(column.moveBefore)column.moveBefore(journal,null);
+  else column.append(journal);
+}
+wideToday.addEventListener('change',placeJournal);
 function vToday(){
   const k=S.day,D=day(k),td=dk(new Date()),isT=k===td,items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
   const sc=scoreOf(k);
@@ -802,12 +833,14 @@ function vToday(){
   <div class="daynav"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><span class="row" style="flex-wrap:nowrap"><button class="ib" data-day="-1" aria-label="Previous day">‹</button>${isT?'':`<button class="btn ghost" data-day="0">Today</button>`}<button class="ib" data-day="1" aria-label="Next day">›</button></span></div></div></div>
   ${first?`<div class="first"><span>Start with</span><b>${esc(first)}</b></div>`:''}
   <div class="grid2">
+   <div class="today-plan">
    <section class="card">${items.length?`<h2>Timetable <small class="num">${D.tt?'planned for this day · ':''}${r0(sc*100)}% done</small></h2><div class="score"><i style="width:${sc*100}%"></i></div><ul class="tt${C.time==='12'?' clock12':''}">${rows}</ul>${D.tt?'<div class="row" style="margin-top:10px"><button class="btn ghost" id="ttdef">Use my default timetable for this day</button></div>':''}`:`<h2>Timetable</h2><div class="empty"><h3>No blocks yet</h3><p>Create a default schedule for your day.</p><div class="row" style="justify-content:center"><button class="btn pri" id="ttgo">Add your first block</button></div></div>`}</section>
-   <div>
+   </div>
+   <div class="today-health">
     <section class="card"><h2>Weigh-in <small>after bathroom, before food</small></h2>
      <div class="row">${D.w?`<button class="btn num" id="weight-value" data-wedit="${k}" aria-label="Edit weigh-in, ${fmtW(D.w)} ${wU()}">${fmtW(D.w)} ${wU()}</button>`:`<input id="w" type="number" inputmode="decimal" step="any" min="0.01" placeholder="${wU()}" aria-label="Weight in ${wU()}" style="max-width:130px">`}<span class="mut sm">${trendText(k)}</span></div></section>
-    <section class="card" id="foodcard"><h2>Food${C.kcal?` <small class="num">${r0(kc)} / ${esc(C.kcal)} kcal</small>`:''}</h2>
-     <div class="tot"><div><b class="num">${r0(kc)}</b><span>kcal today</span></div><div><b class="num">${r0(pr)}</b><span>g protein${C.prot?' / '+C.prot:''}</span></div>${wk?`<div><b class="num" style="color:${wk.diff>0?'var(--bad)':'var(--green)'}">${wk.diff>0?'+':''}${r0(wk.diff)}</b><span>kcal vs ${wk.reference?"reference":"goal"} this week (${wk.n} day${wk.n===1?'':'s'})</span></div>`:''}</div>
+    <section class="card" id="foodcard"><h2>Food${C.kcal?` <small class="num"><span class="compact-label">${r0(kc)} / </span><span class="wide-label">Goal </span>${esc(C.kcal)} kcal</small>`:''}</h2>
+     <div class="tot"><div><b class="num">${r0(kc)}</b><span>kcal today</span></div><div><b class="num">${r0(pr)}</b><span>g protein${C.prot?' / '+C.prot:''}</span></div>${wk?`<div><b class="num" style="color:${wk.diff>0?'var(--bad)':'var(--green)'}">${wk.diff>0?'+':''}${r0(wk.diff)}</b><span><span class="compact-label">kcal vs ${wk.reference?"reference":"goal"} this week (${wk.n} day${wk.n===1?'':'s'})</span><span class="wide-label" title="Compared with the ${wk.reference?'reference':'goal'} over ${wk.n} logged day${wk.n===1?'':'s'}">Weekly kcal difference</span></span></div>`:''}</div>
      ${C.kcal?`<div class="meter"><i class="${kc>C.kcal?'over':''}" style="width:${Math.min(100,kc/C.kcal*100)}%"></i></div><div class="remaining num">${r0(Math.abs(C.kcal-kc))} kcal ${kc>C.kcal?"over":"remaining"}</div>`:''}
      <div class="chooser">${lib.length?`${foodChoices(lib)}
      ${sel?`<form id="ff" class="row"><input id="fg" type="number" inputmode="decimal" min="0.01" step="any" placeholder="g" aria-label="grams of ${esc(sel.n)}" style="flex:1;min-width:140px" autofocus><button class="btn pri">Add</button></form><p class="dim sm" style="margin:6px 0 0">${sel.k} kcal, ${sel.p} g protein per 100 g</p>`:`<div class="row"><button class="btn" id="copyy">Copy last logged day</button><span class="dim sm"></span></div>`}`
@@ -900,7 +933,7 @@ function drawCalories(){
   }
   function show(rec){
     if(!rec){
-      readout.innerHTML='<span class="mut">Tap a day or hold and glide. Swipe for history.</span>';
+      readout.innerHTML='<span class="mut"><span class="mouse-hint">Hover to inspect a day. Click to keep it selected.</span><span class="touch-hint">Tap a day or hold and glide. Swipe for history.</span></span>';
       return;
     }
     const {d,k,t,ref}=rec;
@@ -928,18 +961,26 @@ function drawCalories(){
     }).join('')+`<svg class="steps" viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${path}"/></svg>`;
     show(picked);
   }
-  function select(x,buzz=true){
+  function atColumn(x){
     const i=Math.max(0,Math.min(13,Math.floor((x-plot.getBoundingClientRect().left)/dayWidth())));
-    const rec=record(Math.round(offset)+13-i);
+    return record(Math.round(offset)+13-i);
+  }
+  function highlight(rec){
+    const active=plot.querySelector('.active');
+    if(active?.dataset.date===rec?.d)return;
+    active?.classList.remove('active');
+    plot.classList.toggle('inspecting',!!rec);
+    if(rec)plot.querySelector('[data-date="'+rec.d+'"]')?.classList.add('active');
+    show(rec);
+  }
+  function select(x){
+    const rec=atColumn(x);
     if(rec.d===calUI.date)return;
     calUI.date=rec.d;
-    plot.classList.add('inspecting');
-    plot.querySelector('.active')?.classList.remove('active');
-    plot.querySelector('[data-date="'+rec.d+'"]')?.classList.add('active');
-    show(rec);if(buzz)haptic();
+    highlight(rec);haptic();
   }
   function finish(n){
-    cancelAnimationFrame(frame);calUI.offset=Math.round(clamp(n));paint(calUI.offset);
+    cancelAnimationFrame(frame);frame=null;calUI.offset=Math.round(clamp(n));paint(calUI.offset);
   }
   function jump(n){calUI.date=null;finish(n)}
   function settle(speed){
@@ -960,8 +1001,16 @@ function drawCalories(){
     drag={x:e.clientX,y:e.clientY,last:e.clientX,at:e.timeStamp,speed:0,start:offset};
     timer=setTimeout(()=>{if(drag&&!drag.mode){drag.mode='inspect';select(drag.x)}},180);
   };
+  plot.onpointerleave=e=>{
+    if(e.pointerType==='mouse'&&!drag&&!calUI.date)highlight(null);
+  };
   plot.onpointermove=e=>{
-    if(!drag||!e.isPrimary)return;
+    if(!e.isPrimary)return;
+    if(!drag){
+      // Hover previews a whole column. A click keeps the day selected.
+      if(e.pointerType==='mouse'&&!e.buttons&&!frame&&!calUI.date)highlight(atColumn(e.clientX));
+      return;
+    }
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.mode&&Math.hypot(dx,dy)>6){
       clearTimeout(timer);
@@ -1633,16 +1682,21 @@ function drawW(){
     box.querySelector('.wguide')?.remove();
     if(i>=0)box.querySelector('svg').insertAdjacentHTML('afterbegin',`<line class="wguide" x1="${x(date)}" x2="${x(date)}" y1="${Tp}" y2="${H-B}"/>`);
     box.querySelector('.selected')?.classList.remove('selected');
-    if(i<0){info.innerHTML='<span class="mut sm">Tap a dot or glide across the chart.</span>';return}
+    if(i<0){info.innerHTML='<span class="mut sm"><span class="mouse-hint">Hover to inspect a reading. Click to keep it selected.</span><span class="touch-hint">Tap a dot or glide across the chart.</span></span>';return}
     box.querySelector(`[data-point="${date}"]`).classList.add('selected');
     info.innerHTML=`<div class="wtip"><div><div>${fmtD(date)} ${date.slice(0,4)}</div>
       Measured <b class="num">${pts[i].v.toFixed(dec)} ${u}</b><br>
       <span class="mut">7-day avg <b class="num" style="color:var(--acc)">${avg[i].a.toFixed(dec)} ${u}</b></span></div>
       <button class="btn" data-wedit="${date}">Edit</button></div>`;
   }
+  function nearestX(e){
+    const px=e.clientX-box.getBoundingClientRect().left;
+    return pts.reduce((a,b)=>Math.abs(x(a.d)-px)<Math.abs(x(b.d)-px)?a:b).d;
+  }
   function nearest(e){
+    if(e.pointerType==='mouse')return nearestX(e);
     const rect=box.getBoundingClientRect();
-    let radius=e.pointerType==='mouse'?12:22,date=null;
+    let radius=22,date=null;
     for(const p of pts){
       const distance=Math.hypot(e.clientX-rect.left-x(p.d),e.clientY-rect.top-y(p.v));
       if(distance<radius){date=p.d;radius=distance}
@@ -1651,8 +1705,7 @@ function drawW(){
   }
   let pointer=null;
   function scrub(e){
-    const px=e.clientX-box.getBoundingClientRect().left;
-    const date=pts.reduce((a,b)=>Math.abs(x(a.d)-px)<Math.abs(x(b.d)-px)?a:b).d;
+    const date=nearestX(e);
     if(S.wsel!==date){S.wsel=date;S.whov=null;inspect(date);haptic()}
   }
   box.onpointerdown=e=>{
@@ -1665,9 +1718,9 @@ function drawW(){
     if(pointer){
       if(Math.abs(e.clientX-pointer.x)>4)pointer.moved=true;
       if(pointer.moved)scrub(e);
-    }else if(e.pointerType==='mouse'){
-      const date=nearest(e);
-      if(date!==S.whov){S.whov=date;inspect(date||S.wsel)}
+    }else if(e.pointerType==='mouse'&&!e.buttons&&!S.wsel){
+      const date=nearestX(e);
+      if(date!==S.whov){S.whov=date;inspect(date)}
     }
   };
   box.onpointerup=e=>{
@@ -1898,6 +1951,7 @@ function render(){
     return;
   }
   $('#main').innerHTML=S.tab==='today'?vToday():S.tab==='focus'?vFocus():S.tab==='body'?vBody():S.tab==='later'?vLater():vMem();
+  if(S.tab==='today')placeJournal();
   renderNav();
   if(S.tab==='mem')layoutGallery();
   if(S.tab==='body'){drawCalories();drawW();wro=new ResizeObserver(drawW);wro.observe($('#wfig'))}

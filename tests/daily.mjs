@@ -514,6 +514,49 @@ for(const native of [true,false]){
   await ctx.close();
 }
 
+// Desktop columns, breakpoint changes, and full-height mouse hit areas.
+{
+  const prev=addD(today,-4),mid=addD(today,-1);
+  const cache={cfg:{kcal:2000,tt:'09:00 Start',foods:'Apple | 50 | 0.3'},
+    ['d-'+prev]:{date:prev,w:76},['d-'+mid]:{date:mid,w:74},
+    ['d-'+today]:{date:today,w:75,food:[{f:'Apple',g:100,k:50,p:.3}]}};
+  const {ctx,page}=await newPage(browser,{cache,viewport:{width:1440,height:940}});
+  const bounds=s=>page.locator(s).first().boundingBox();
+  const journal=await bounds('.endday'),plan=await bounds('.today-plan .card'),food=await bounds('#foodcard');
+  ok('Wide Today stacks the journal below the timetable',journal.x===plan.x&&journal.y>=plan.y+plan.height&&food.x>journal.x);
+  const copy=await bounds('#copyy'),all=await bounds('#all-food');
+  ok('Desktop food actions share a row',Math.abs(copy.y-all.y)<5);
+  await page.fill('#journal','Draft across sizes');
+  await page.setViewportSize({width:800,height:940});
+  await page.waitForSelector('.today-health .endday');
+  ok('Narrow Today restores the original order',(await bounds('.endday')).y>(await bounds('#foodcard')).y);
+  await page.setViewportSize({width:1440,height:940});
+  await page.waitForSelector('.today-plan .endday');
+  ok('Resizing preserves a single journal and its draft',await page.locator('#journal').count()===1&&await page.inputValue('#journal')==='Draft across sizes');
+  await goTab(page,'body');
+  const w=await bounds('#wfig'),c=await bounds('#calplot');
+  const x=w.x+Number(await page.getAttribute('[data-point="'+mid+'"]','cx'));
+  await page.mouse.move(x-15,w.y+4);
+  ok('Weight hover uses nearest horizontal position above a dot',await page.getAttribute('.selected','data-point')===mid&&await page.locator('.wguide').count()===1);
+  await page.mouse.move(w.x+2,w.y+w.height-4);
+  ok('Weight hover reaches the earliest reading',await page.getAttribute('.selected','data-point')===prev);
+  await page.mouse.move(1,1);
+  ok('Weight preview clears on exit',!await page.isVisible('.wtip'));
+  await page.mouse.click(x,w.y+8);await page.mouse.move(w.x+2,w.y+9);
+  ok('Weight click locks the reading for editing',await page.getAttribute('.wtip button','data-wedit')===mid);
+  await page.mouse.move(c.x+c.width-3,c.y+3);
+  ok('Hover in empty space above short bar',await page.getAttribute('.cal .active','data-date')===today&&(await page.innerText('#calinfo')).includes('50 kcal'));
+  await page.mouse.move(c.x+1,c.y+c.height-4);
+  ok('Unlogged column shows no log',await page.getAttribute('.cal .active','data-date')===addD(today,-13)&&(await page.innerText('#calinfo')).includes('Not logged'));
+  await page.mouse.move(1,1);
+  ok('Calorie preview clears on exit',await page.locator('.cal .active').count()===0);
+  await page.mouse.click(c.x+c.width-4,c.y+5);await page.mouse.move(c.x+2,c.y+7);
+  ok('Click locks calories and clears weight',await page.getAttribute('.cal .active','data-date')===today&&!await page.isVisible('.wtip'));
+  await page.click('h1');
+  ok('Outside click clears the selection',await page.locator('.cal .active').count()===0);
+  await ctx.close();
+}
+
 // Real touch sequences in a disposable browser with the Supabase fixture.
 const phone={width:390,height:844};
 async function swipe(page,locator,start,end,hold=0){
