@@ -29,13 +29,20 @@ window.supabase={createClient:()=>({
   },
   from:()=>({
     select:()=>({
-      eq(column,value){if(column!=='user_id'||value!=='test')throw Error('account');return this},
+      single(){return Promise.resolve({data:{id:'timer',data:cache().timer}})},
+      eq(column,value){if(column==='id'&&value==='timer')return this;if(column!=='user_id'||value!=='test')throw Error('account');return this},
       order(){return this},limit(){return this},gt(k,v){this.after=v;return this},
       then(resolve){
         const ids=Object.keys(cache()).sort().filter(id=>!this.after||id>this.after).slice(0,3);
         resolve(window.offline?{error:'offline'}:{data:ids.map(id=>({id,data:cache()[id]}))});
       }
     }),
+    insert:async row=>{
+      if(window.offline)return {error:'offline'};
+      const c=cache();
+      if(c[row.id])return {error:{code:'23505'}};
+      c[row.id]=row.data;write(c);return{error:null};
+    },
     upsert:async row=>{if(window.offline)return {error:'offline'};window.writes=(window.writes||0)+1;const c=cache();c[row.id]=row.data;write(c);return{error:null}},
     delete:()=>({eq(col,val){if(col==='user_id'&&val==='test')return this;const c=cache();delete c[val];write(c);return{error:null}}})
   }),
@@ -57,6 +64,7 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
   page.on('pageerror',e=>{fail++;console.log('PAGEERROR',e.message)});
   await page.route('**/*',r=>{
     if(r.request().url()===BASE)return r.fulfill({contentType:'text/html',body:fs.readFileSync(html)});
+    if(r.request().url()===BASE+'calendar.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(new URL('calendar.html',html))});
     if(r.request().url()===BASE+'supabase.js')return r.fulfill({contentType:'application/javascript',body:STUB});
     return r.abort();
   });
@@ -688,7 +696,7 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
 {
   const server=createServer((req,res)=>{
     const file=req.url==='/'?'index.html':req.url.slice(1);
-    if(!['index.html','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
+    if(!['index.html','calendar.html','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
       res.writeHead(404);res.end();return;
     }
     res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':'application/json');
@@ -711,6 +719,75 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
     ok('Service worker reloads cached app and journal offline',await page.inputValue('#journal')==='A cached note');
   }finally{await ctx.close();server.close()}
 }
+/* Calendar V4 uses the same Daily account, schedule, focus and journal. */
+for(const width of [390,1440]){
+  const mobile=width<500,id='d-'+today,cache={cfg:{cats:'Study, Work, Personal',tt:'08:15 Read @study\n09:30 Gym ~'},[id]:{date:today,w:81,food:[{f:'Rice',g:50,k:170,p:3}],journal:'First',extra:42,ticks:['read']}};
+  const {ctx,page}=await newPage(browser,{viewport:{width,height:880},touch:mobile,cache});
+  const cal=page.frameLocator('#calendarFrame'),cmd=k=>'[data-cmd="'+k+'"]',click=sel=>cal.locator(sel).first().click();
+  const back=()=>click(mobile?'.homeBack':'.brand [data-cmd=home]');
+  const section=name=>click((mobile?'main':'aside')+' .sectionNav [data-id="'+name+'"]');
+  const get=()=>page.evaluate(()=>window.DailyCalendar.read());
+  await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+  ok('V4 starts without writing sample data or migrating records',!await page.evaluate(()=>window.writes)&&JSON.stringify(await readCache(page))===JSON.stringify(cache));
+  ok('V4 reads old completed tasks and categories',(await get()).items.some(x=>x.title==='Read'&&x.done&&x.cat==='Study'));
+  await page.click('#aiin');
+  await page.fill('#ait','DAILY-CALENDAR\nmode: merge\ndate: '+today+'\n10:00-10:45 | TASK | Review notes | @study !important\nstep: Open slides\nANYTIME | TASK | Call Sam | @social\ndate: '+addD(today,-1)+'\n12:00-13:00 | EVENT | Lunch | @personal\nEND-CALENDAR');
+  await page.click('#aiapply');await click(cmd('preview'));await click(cmd('apply'));
+  await section('Now');
+  await click(cmd('note'));ok('End of day is visible in Calendar',await cal.locator('#reflection').inputValue()==='First');
+  await cal.locator('#reflection').fill('Together');await click(cmd('saveNote'));
+  const task=(await get()).items.find(x=>x.title==='Review notes');
+  await click(cmd('start')+'[data-id="'+task.id+'"]');
+  await cal.locator('.timer').waitFor();
+  await back();
+  ok('Calendar plan, step, anytime and journal reach Today',await page.isVisible('#sessionStrip')&&(await page.textContent('.tt')).includes('Open slides')&&(await page.textContent('.tt')).includes('Anytime')&&await page.inputValue('#journal')==='Together');
+  await goTab(page,'focus');await page.click('#tpause');
+  let state=await readCache(page);
+  ok('One active target paused by Focus',state.timer?.paused&&state.timer.tgt===45&&state.timer.task===task.id);
+  await goTab(page,'calendar');await click('.timer '+cmd('pause'));await back();await page.click('#finishDone');
+  state=await readCache(page);
+  const logs=Object.keys(state).filter(k=>k.startsWith('s-'));
+  ok('One finished session with pauses excluded',!state.timer&&logs.length===1&&state[logs[0]].segments.length===2&&state[id].ticks.includes(task.id));
+  await goTab(page,'today');await page.click('[data-tick="'+task.id+'"]');
+  await page.click('[data-start][data-task="'+task.id+'"]');
+  await goTab(page,'calendar');await click('.timer '+cmd('finishMenu'));await click(cmd('finishDone'));
+  await back();await goTab(page,'today');
+  ok('Today starts and Calendar closes the same focus session',!(await readCache(page)).timer&&await page.getAttribute('[data-tick="'+task.id+'"]','aria-pressed')==='true');
+  await page.reload();await page.waitForSelector('#journal');await page.click('#openSchedule');
+  await cal.locator('.pageDay').waitFor();
+  const updated=await get();
+  ok('Shared plan and sessions survive reload',updated.sessions.length===2&&updated.items.find(x=>x.id===task.id)?.done);
+  state=await readCache(page);
+  ok('Full day retained after calendar edits',state[id].extra===42&&state[id].w===81&&state[id].journal==='Together'&&JSON.stringify(state[id].food)===JSON.stringify(cache[id].food));
+  await click(cmd('toggleActual'));await click(cmd('log'));
+  const d=addD(today,-1),form=cal.locator('#logForm');
+  await form.locator('[name=title]').fill('Walk');
+  await form.locator('[name=from]').fill(d);await form.locator('[name=until]').fill(d);
+  await form.locator('[name=fromTime]').fill('08:00');await form.locator('[name=untilTime]').fill('08:30');
+  await form.locator('[name=focus]').uncheck();await form.locator('.primary').click();
+  await form.waitFor({state:'hidden'});
+  state=await readCache(page);
+  ok('Manual non-focus activities stay out of Focus',Object.keys(state).filter(i=>i.startsWith('s-')).length===2&&Object.keys(state).some(i=>i.startsWith('activity-')));
+  await section('Insights');await click('.stats '+cmd('export'));await cal.locator('#exportForm .primary').click();
+  const report=JSON.parse((await cal.locator('#output').inputValue()).split('\n')[1]);
+  ok('Insights exports focus and task completion',report.stats.total.done>=2&&report.sessions.length===2);
+  await click(cmd('close'));await back();
+  await page.click('[data-day="-1"]');
+  await page.click('[data-attend]');
+  await click('#modal '+cmd('attend'));await back();
+  ok('Attendance can be confirmed directly from Today',(await get()).items.find(x=>x.title==='Lunch').attendance?.status==='attended');
+  if(!mobile){
+    await page.click('#appearance');await goTab(page,'calendar');
+    ok('Appearance is shared with the calendar',await cal.locator('html').getAttribute('class')==='dark');
+    await back();await goTab(page,'focus');
+    await page.evaluate(()=>{const t=Date.now()-40000;localStorage.server=JSON.stringify({...JSON.parse(localStorage.server),timer:{first:t,at:t,cat:'study',paused:false,acc:0,tgt:75}})});
+    await page.click('[data-start]');
+    await page.waitForFunction(()=>window.DailyCalendar.read().run?.target===75);
+    ok('A concurrent start resumes the existing account timer',(await readCache(page)).timer.tgt===75);
+  }
+  await ctx.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail?1:0);
