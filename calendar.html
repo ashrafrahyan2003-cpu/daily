@@ -664,6 +664,36 @@ dialog .seg button{padding-inline:7px}
 .colourDot:hover{background:var(--wash)}
 .colourDot i{display:block;width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent)}
 @media(max-width:760px){.reports .focusMode button{min-height:42px}.sliceRow b{font-size:13px}}
+
+/* Read-only item sheet. Its header and actions stay reachable while notes scroll. */
+dialog.itemSheet{width:min(394px,94vw);padding:0;overflow:hidden;border-radius:22px;background:var(--bg)}
+.itemSheet[open]{display:flex;flex-direction:column;max-height:86dvh}
+.itemSheet .top{padding:10px 16px 0;margin:0;flex-shrink:0}
+.itemSheet .top h2{flex:1;font-size:15px;letter-spacing:0;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.itemSheet .top button{min-width:44px;min-height:44px}
+.itemSheet .top .text{font-size:16px;font-weight:600;margin-right:8px;color:var(--hot)}
+.sheetBody{padding:8px 20px 20px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.sheetBody h3{margin:0 0 6px;font-size:25px;line-height:1.13;letter-spacing:-.03em}
+.sheetBody p{white-space:pre-wrap;margin:4px 0;line-height:1.4}
+.sheetBody .identity{padding-left:12px;border-left:4px solid var(--c);margin:0 0 16px}
+.sheetBody .identity p{font-size:15px;color:var(--soft)}
+.sheetField{padding:12px 0;border-top:1px solid var(--line);font-size:16px;white-space:pre-wrap}
+.sheetField small{display:block;color:var(--soft);font-size:13px;margin:0 0 4px}
+.sheetField a{color:var(--hot)}
+.itemBar{display:flex;flex-shrink:0;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.itemBar button{min-height:46px;flex:auto;justify-content:center}
+.sheetHandle{display:none}
+.week{position:relative}
+.nextJump{position:absolute;z-index:6;bottom:12px;right:14px;max-width:80%;background:var(--wash);color:var(--hot);border:1px solid var(--line);border-radius:24px;padding:10px 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 2px 10px #0001}
+@media(max-width:760px){
+ dialog.itemSheet{margin:auto 0 0;width:100%;max-width:none;max-height:76dvh;border-radius:24px 24px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+ dialog.itemSheet.expanded{height:94dvh;max-height:94dvh}
+ .itemSheet .sheetBody{flex:1 1 auto}
+ .itemSheet .top{padding-top:0;touch-action:none}
+ .sheetHandle{display:block;height:22px;width:100%;flex-shrink:0;touch-action:none}
+ .sheetHandle:before{content:'';display:block;margin:auto;width:38px;height:5px;border-radius:10px;background:var(--muted);opacity:.58}
+ dialog.itemSheet::backdrop{background:#0005}
+}
 </style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
@@ -735,18 +765,24 @@ function refresh(jump){
  const warn=host.status();
  $('warning').textContent=warn;$('warning').hidden=!warn;
  if(jump){
+   detailRoute=null;
    if(modal.open)modal.close();panel=false;
    if(jump.insights){view='Insights';actual=false}
    else if(view==='Insights')view=calendarMode
  }
  if(jump?.date){view=calendarMode='Day';day=mini=jump.date;weekStart=null;actual=false;panel=false}
- if(jump||changed||themeChanged)render(!!jump?.date||!!jump?.insights);
+ if(jump?.action==='details'){
+   const selected=find(jump.id);
+   if(selected){filters.add(selected.cat);revealTime=selected.at}
+ }
+ if(jump||changed||themeChanged)render(!!jump?.date||!!jump?.insights||!!jump?.enter);
  if(jump?.action){
    const x=find(jump.id);
    switch(jump.action){
      case 'plan':edit(null,day,null,null,null,false,true);break;
+     case 'details':case 'event':if(x)itemDetails(x,null,jump.source);break;
      case 'edit':if(x)edit(x,day);break;
-     case 'event':if(x){if(eventReady(x))eventChoice(x);else edit(x,day)}break;
+
      case 'alerts':settings();break;
      case 'files':files();break;
      case 'analysis':exportDialog();break;
@@ -771,7 +807,7 @@ function commit(type,update,opts={}){
  if(type==='settings.changed')try{localStorage.setItem(storage+'.alerts',JSON.stringify(db.prefs))}catch{}
  if(type==='theme.changed')host.theme(db.dark);
  document.dispatchEvent(new CustomEvent('daily-change',{detail:event}));
- if(!opts.stay)modal.close();render(opts.reset);
+ if(!opts.stay){detailRoute=null;modal.close()}render(opts.reset);
  if(opts.msg)notify(opts.msg,prev?()=>restoreItems('undo'):opts.undo)
  };
  return navigator.locks?.request?navigator.locks.request(storage,run):run()
@@ -796,6 +832,7 @@ const shown=d=>actual?actualOn(d):on(d);
 let undoFn,timerToast;
 function notify(msg,undo){clearTimeout(timerToast);undoFn=undo;$('toast').hidden=false;$('toast').innerHTML=esc(msg)+(undo?btn('undo','text','Undo'):'');timerToast=setTimeout(()=>$('toast').hidden=true,undo?8000:3300)}
 function show(title,html,wide=false){
+ modal.classList.remove('expanded');
  modal.removeAttribute('style');modal.className=wide?'wide':'';modal.innerHTML=`<div class="between top"><h2 id="modalName">${esc(title)}</h2>${ib('close','x','Close')}</div>${html}`;
  if(!modal.open)modal.showModal();modal.scrollTop=0; modal.querySelector('[autofocus]')?.focus()
 }
@@ -1627,13 +1664,7 @@ function render(reset=false){
  if(view==='Insights'||view==='Year')actual=false;
  app.innerHTML=sidebar()+'<div class="shade" data-cmd="panel"></div><main>'+(view==='Insights'?'':header())+(view==='Week'||view==='Day'?timeline():view==='Month'?monthly():view==='Year'?yearly():insights())+timerBar()+(cv()?phoneTools():'')+'</main>';
  const hours=$('hours');
- if(hours){
- const times=visibleDays().flatMap(partsOn).filter(x=>x.at!=null).map(x=>x.at);
- hours.scrollTop=!reset&&old!=null?old:Math.max(0,Math.min(...times,480)-25)/60*zoom
- }
- if(hours&&revealTime!=null){
- const pos=revealTime/60*zoom;if(pos<hours.scrollTop||pos>hours.scrollTop+hours.clientHeight-85)hours.scrollTop=Math.max(0,pos-hours.clientHeight*.3)
- }
+ if(hours)positionTimeline(hours,old,reset);
  revealTime=null;
  if(view==='Year'&&reset){let m=app.querySelector('.yearGrid [data-id="'+first(day)+'"]');if(m)m.closest('.yearGrid').scrollTop=Math.max(0,m.offsetTop-170)}
  if($('months')){
@@ -1642,6 +1673,23 @@ function render(reset=false){
  }
  if(!reset&&scroll&&app.querySelector('main .scroll'))app.querySelector('main .scroll').scrollTop=scroll;
  tick()
+}
+// Only navigation resets the timeline. Passive refreshes keep the reader's scroll.
+function positionTimeline(hours,old,reset){
+ const dates=visibleDays(),isCurrent=dates.includes(today),minute=mins(Date.now());
+ const timed=dates.flatMap(partsOn).filter(x=>x.at!=null);
+ const first=timed.find(x=>x.date===day)||timed[0];
+ const anchor=revealTime??(isCurrent?minute:first?.at??540);
+ hours.scrollTop=!reset&&old!=null&&revealTime==null?old:Math.max(0,anchor/60*zoom-hours.clientHeight*.25);
+ if(!isCurrent||actual)return;
+ const next=timed.find(x=>x.date===today&&x.at>minute&&!x.done&&x.attendance?.status!=='missed'&&!(x.legacy&&x.fixed));
+ if(!next)return;
+ const jump=document.createElement('button');
+ jump.className='nextJump';jump.dataset.cmd='nextJump';jump.dataset.minute=next.at;
+ jump.textContent='↓  '+clock(next.at)+'  ·  '+next.title;
+ hours.parentElement.append(jump);
+ const visibility=()=>jump.hidden=next.at/60*zoom<hours.scrollTop+hours.clientHeight-12;
+ hours.addEventListener('scroll',visibility,{passive:true});visibility()
 }
 const hour=()=>zoom;
 function go(d,v=view,reset=true){
@@ -1663,7 +1711,7 @@ function navigate(n){
  go(view==='Week'?add(day,n*7):view==='Month'?month(day,n):view==='Year'?month(day,12*n):add(day,n))
 }
 function panDays(n){
- if(view==='Day'){go(add(day,n),'Day',false);return}
+ if(view==='Day'){go(add(day,n),'Day',true);return}
  let start=add(visibleDays()[0],n);if(!valid(start))return;
  weekStart=start;day=mini=small()?add(start,1):start;render()
 }
@@ -1867,14 +1915,14 @@ document.addEventListener('click',e=>{
  if(col&&actual&&!e.target.closest('.block'))actualForm({d:col.dataset.drop,at:gridTime(col,e.clientY)});
  else if(col&&!actual)edit(null,col.dataset.drop,gridTime(col,e.clientY),e);
  else if(cell)pickCell(cell.dataset.drop);
- else if(e.target===modal){const a=modal.getBoundingClientRect();if(e.clientX<a.left||e.clientX>a.right||e.clientY<a.top||e.clientY>a.bottom)modal.close()}
+ else if(e.target===modal){const a=modal.getBoundingClientRect();if(e.clientX<a.left||e.clientX>a.right||e.clientY<a.top||e.clientY>a.bottom)calendarBack()}
  return}
  const {cmd,id}=t.dataset, x=find(id),r=active(),n=Number(id);
  if(cmd!=='undo'){$('toast').hidden=true;undoFn=null}
  if(small()&&t.closest('aside')&&!['mini','filter','filters','panel'].includes(cmd)){panel=false;app.classList.remove('drawer')}
  if(extraAction(cmd,id,t,e))return;
  switch(cmd){
- case 'close':modal.close();return;
+ case 'close':calendarBack();return;
  case 'undo':if(undoFn){const fn=undoFn;undoFn=null;$('toast').hidden=true;commit('calendar.undo',fn)}return;
  case 'view':go(day,id);return;
  case 'mode':actual=id==='Actual';render(true);return;
@@ -1894,6 +1942,10 @@ document.addEventListener('click',e=>{
  case 'locate':modal.close();revealTime=x.at;filters.add(x.cat);actual=false;go(x.date,'Day');return;
  case 'add':edit();return;
  case 'kind':chooseKind(t);return;
+ case 'details':itemDetails(x,t);return;
+ case 'expandDetails':modal.classList.toggle('expanded');return;
+ case 'detailEdit':edit(x,x.date,null,detailRoute?.target);return;
+ case 'nextJump':revealTime=Number(t.dataset.minute);render();return;
  case 'edit':edit(x,day,null,t);return;
  case 'quick':quick(x);return;
  case 'flag':commit('task.flagged',()=>revise(x,{flag:!x.flag},'importance changed'),{id:x.id,msg:x.flag?'Importance removed':'Marked important'});return;
@@ -1953,7 +2005,7 @@ function attendanceBadge(x,compact=false){
  const label=done?'Attended':miss?'Missed':'Mark attended';
  return btn(done||miss?'attendance':'attend','attendance '+st+(compact?' corner':''),ico(miss?'x':'check')+(compact?'':'<span>'+label+'</span>'),x.id,label+' · '+x.title)
 }
-function itemCommand(x){return x.unknown?'logTask':x.logged?x.manual?'manual':'session':x.fixed&&eventReady(find(x.id)||x)?'attendance':'edit'}
+function itemCommand(x){return x.unknown?'logTask':x.logged?x.manual?'manual':'session':'details'}
 function itemClass(x){
  if(x.unknown)return ' untimedDone';
  if(x.manual)return ' loggedByHand';
@@ -1969,6 +2021,89 @@ function itemCaption(x){
  if(x.attendance)return 'Attended';
  return actual?'Unconfirmed':'Fixed'
 }
+// Reading an item does not materialise virtual timetable entries or write attendance.
+let detailRoute=null;
+function itemDetails(x,target,source='calendar'){
+ if(!x||x.removed)return;
+ detailRoute={id:x.id,target,source};
+ const field=(label,value)=>value?'<div class="sheetField"><small>'+esc(label)+'</small>'+value+'</div>':'';
+ const [start,end]=plannedTimes(x);
+ const date=long(x.date)+(lastDay(x)!==x.date?' – '+long(lastDay(x)):'');
+ const time=x.at==null?(x.allDay?'All day':'Anytime'):range(x)+(dateOf(end)!==dateOf(start)?' · ends '+short(dateOf(end)):'');
+ const colour=/^#[0-9a-f]{6}$/i.test(x.tint)?x.tint:C[x.cat]?.[0]||'#428bfa';
+ const meetings=/^https?:\/\//i.test(x.link||'')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.link)+'">'+esc(x.link)+'</a>':'';
+ const attachment=x.file?.src?.startsWith('data:')?'<a download="'+esc(x.file.name)+'" href="'+esc(x.file.src)+'">'+esc(x.file.name)+'</a>':'';
+ const running=active()?.task===x.id;
+ const focused=data().sessions.filter(s=>s.focus!==false&&s.task===x.id).reduce((a,s)=>a+(s.ms||0),0)+(running?totalMs(active()):0);
+ const minutes=Math.floor(focused/60000);
+ const progress=focused?duration(minutes)+' focused'+(x.len&&!x.legacy&&x.estimate!==false&&minutes<x.len&&!x.done?' · '+duration(x.len-minutes)+' remaining':''):'';
+ const status=attendanceState(x);
+ const attendance=status==='attended'?'Attended'+(x.attendance.adjusted?' · '+describeSpan(x.attendance.start,x.attendance.end):''):status==='missed'?'Missed':'Unconfirmed';
+ const summary='<div class="identity" style="--c:'+colour+'"><h3>'+esc(x.title)+'</h3><p>'+esc(date)+'</p><p>'+esc(time)+(x.at!=null&&!x.legacy?' · '+duration(x.len):'')+'</p></div>';
+ const body=summary+field('Location',esc(x.location))+field('Meeting link',meetings)+
+  field('Notes',esc(x.notes||x.note))+field(x.fixed?'Details':'First step',esc(x.step))+
+  field('Calendar',esc(x.cat)+(x.flag?' · Important':''))+field('Guests',esc(x.people))+
+  field('Alert',x.alert==null?'':+x.alert===0?'At start':duration(+x.alert)+' before')+
+  field('Travel',x.travel?duration(x.travel):'')+field('Time zone',x.zone&&x.zone!==localZone?esc(x.zone):'')+
+  field('Repeat',x.repeat?esc(x.repeat.freq)+(x.repeat.interval>1?' · every '+x.repeat.interval+' intervals':'')+(x.repeat.end?' through '+short(x.repeat.end):''):'')+
+  field('Attachment',attachment)+(x.fixed?field('Attendance',attendance):field('Progress',[x.done?'Completed':'',progress].filter(Boolean).join(' · ')));
+ const actions=x.fixed?(eventReady(x)?btn('attendance','standard','Update attendance',x.id):''):
+  (open(x)?btn('start','primary',running?'View focus':ico('play')+'Start focus',x.id):'')+btn('done','standard',x.done?'Reopen':'Done',x.id);
+ show(x.fixed?'Event details':'Task details','<div class="sheetBody">'+body+'</div>'+(actions?'<div class="itemBar">'+actions+'</div>':''));
+ modal.className='itemSheet';
+ modal.querySelector('.top h2').insertAdjacentHTML('afterend',btn('detailEdit','text','Edit',x.id));
+ modal.insertAdjacentHTML('afterbegin',btn('expandDetails','sheetHandle','','','Expand or collapse details'));
+ position(target);
+ // The grid ends at midnight. Give late blocks room above the sheet, only while reading.
+ const hours=$('hours');
+ if(small()&&hours&&x.at!=null){
+   const grid=hours.querySelector('.grid');
+   const block=[...grid.querySelectorAll('.blockBody')].find(t=>t.dataset.id===x.id);
+   if(block){
+     const top=hours.getBoundingClientRect().top,edge=modal.getBoundingClientRect().top;
+     const rect=block.getBoundingClientRect();
+     if(rect.bottom>edge-8&&edge>top+12){
+       const prior=hours.scrollTop;
+       grid.style.marginBottom=Math.ceil(modal.offsetHeight)+'px';
+       hours.scrollTop+=rect.top-top-Math.min(32,(edge-top)/5);
+       modal.addEventListener('close',()=>{grid.style.marginBottom='';hours.scrollTop=prior},{once:true})
+     }
+   }
+ }
+}
+function dismissItem(){
+ const route=detailRoute;
+ if(!route||!modal.open)return false;
+ const x=find(route.id);
+ if(!modal.classList.contains('itemSheet')&&x&&!x.removed){
+   itemDetails(x,route.target,route.source);return true
+ }
+ detailRoute=null;modal.close();
+ if(route.source==='today')host.back();
+ if(route.source==='widget')host.leaveWidget?.();
+ return true
+}
+function calendarBack(){
+ if(modal.open){if(!dismissItem())modal.close();return true}
+ if(panel){panel=false;render();return true}
+ return false
+}
+modal.addEventListener('cancel',e=>{if(detailRoute){e.preventDefault();dismissItem()}});
+modal.addEventListener('close',()=>{if(!modal.open)detailRoute=null});
+let sheetDrag=null;
+modal.addEventListener('pointerdown',e=>{
+ if(!modal.classList.contains('itemSheet')||!small()||!e.isPrimary||!e.target.closest('.sheetHandle,.top')||e.target.closest('.icon,.text'))return;
+ sheetDrag={y:e.clientY,id:e.pointerId};
+ e.target.setPointerCapture(e.pointerId)
+});
+modal.addEventListener('pointercancel',()=>sheetDrag=null);
+modal.addEventListener('pointerup',e=>{
+ if(!sheetDrag||sheetDrag.id!==e.pointerId)return;
+ const dy=e.clientY-sheetDrag.y;sheetDrag=null;
+ if(Math.abs(dy)<40)return;
+ ignoreUntil=Date.now()+280;
+ if(dy>0)dismissItem();else modal.classList.add('expanded')
+});
 function eventChoice(x){
  const [a,b]=plannedTimes(x),att=x.attendance,st=attendanceState(x);
  show(x.title,`<p>Planned · ${x.allDay?short(x.date)+(lastDay(x)!==x.date?' – '+short(lastDay(x)):'')+' · All day':describeSpan(a,b)}</p>
@@ -2276,7 +2411,7 @@ function refreshActual(){
 }
 setInterval(refreshActual,1500);document.addEventListener('visibilitychange',refreshActual);
 view=calendarMode=small()?data().firstView||'Day':'Week';
-window.calendarAPI={refresh,unlock,silence,alertOutside(){
+window.calendarAPI={back:calendarBack,refresh,unlock,silence,alertOutside(){
   if(!host.native()&&(matchMedia('(pointer:coarse)').matches||db.prefs.desktop)){
     chime();if(db.prefs.vibrate&&navigator.vibrate)navigator.vibrate([500,200,500])
   }

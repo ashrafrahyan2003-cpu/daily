@@ -32,7 +32,8 @@ public class AgendaWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.month, new SimpleDateFormat("MMMM", locale).format(now));
         v.setRemoteAdapter(R.id.list, new Intent(c, AgendaWidgetService.class));
         v.setEmptyView(R.id.list, R.id.empty);
-        v.setTextViewText(R.id.empty, WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now.getTime())) == null
+        WidgetData data = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now.getTime()));
+        v.setTextViewText(R.id.empty, data == null
                 ? "Open Daily to sync your plan" : "No events today");
         // Only the explicit activity template needs fill-in extras for individual rows.
         Intent item = new Intent(c, MainActivity.class).putExtra("tab", "item").putExtra("epoch", WidgetStore.epoch(c));
@@ -42,5 +43,26 @@ public class AgendaWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.root, NowWidgetProvider.open(c, "calendar", null, 31));
         m.updateAppWidget(ids, v);
         m.notifyAppWidgetViewDataChanged(ids, R.id.list);
+    }
+
+    // ListView ignores a scroll sent before the launcher has received the rows.
+    // Start at the end of the list and scroll back to the current item once per change.
+    static void rowsReady(Context c, WidgetData data, int start, long now) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        android.content.SharedPreferences prefs = c.getSharedPreferences("agenda_position", Context.MODE_PRIVATE);
+        String anchor = WidgetStore.epoch(c) + ":" + WidgetData.dayKey(now) + ":" + start
+                + ":" + (data == null || data.blocks.isEmpty() ? 0 : data.blocks.get(start).id.hashCode());
+        for (int id : m.getAppWidgetIds(new ComponentName(c, AgendaWidgetProvider.class))) {
+            String key = "widget-" + id;
+            if (anchor.equals(prefs.getString(key, null))) continue;
+            prefs.edit().putString(key, anchor).apply();
+            if (data == null || data.blocks.isEmpty()) continue;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (!anchor.equals(prefs.getString(key, null))) return;
+                RemoteViews scroll = new RemoteViews(c.getPackageName(), R.layout.widget_agenda);
+                scroll.setScrollPosition(R.id.list, start);
+                m.partiallyUpdateAppWidget(id, scroll);
+            }, 450);
+        }
     }
 }

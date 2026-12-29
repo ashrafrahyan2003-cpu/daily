@@ -76,7 +76,8 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
     }
     window.offline=offline;
     if(actions.length||widgets)window.DailyNative={onTimer(){},drainActions:()=>JSON.stringify(actions),
-      setWidgetAccount:id=>window.owner=id,hasPendingWidgets:()=>widgets&&actions.length>0,
+      setWidgetAccount:id=>window.owner=id,leaveWidget:()=>window.left=(window.left||0)+1,
+      showNoteKeyboard:()=>window.keyboard=true,hasPendingWidgets:()=>widgets&&actions.length>0,
       pushWidgetData:s=>window.payload=JSON.parse(s),pageReady:()=>window.readyForWidget=true};
     if(reader)window.DailyWidgetReader={account:()=>reader,publish:s=>window.payload=JSON.parse(s),finish:()=>window.finished=true};
   },{cache,local,queue,offline,actions,widgets,reader});
@@ -109,10 +110,28 @@ const browser=await chromium.launch();
   ok('Missed events excluded and all-day preserved',p.days[today].length===2&&p.days[today][1].allDay);
   await page.evaluate(()=>window.dailyWidgetOpen('item','w1'));
   const editor=page.frameLocator('#calendarFrame').locator('#editor');
-  ok('Agenda opens the selected task',await editor.isVisible()&&await editor.locator('input').evaluateAll(nodes=>nodes.some(x=>x.value==='Linear Algebra')));
+  const cal=page.frameLocator('#calendarFrame'),sheet=cal.locator('dialog.itemSheet[open]');
+  ok('Agenda opens read-only task details',await sheet.isVisible()&&!await editor.isVisible()&&(await sheet.textContent()).includes('Linear Algebra'));
+  await sheet.locator('[data-cmd=detailEdit]').click();
+  ok('Editing requires an explicit tap',await editor.isVisible()&&await editor.locator('input').evaluateAll(nodes=>nodes.some(x=>x.value==='Linear Algebra')));
+  await page.evaluate(()=>window.dailyBack());
+  ok('Back from editing restores details',await sheet.isVisible());
+  await page.evaluate(()=>window.dailyBack());
+  ok('Back from widget returns without modifying records',await page.evaluate(()=>window.left===1&&!window.writes));
+  await page.evaluate(()=>window.dailyWidgetOpen('item','event'));
+  ok('Event opens in view mode',await sheet.isVisible()&&(await sheet.textContent()).includes('Seminar')&&!await editor.isVisible());
   await page.keyboard.press('Escape');
   await page.evaluate(()=>window.dailyWidgetOpen('add'));
   ok('Add task opens a blank editor',await editor.isVisible()&&!await editor.locator('input').evaluateAll(nodes=>nodes.some(x=>x.value==='Linear Algebra')));
+  await page.evaluate(()=>window.dailyBack());
+  await page.evaluate(()=>window.dailyWidgetOpen('capture'));
+  ok('Later shortcut opens focused input',await page.evaluate(()=>window.keyboard&&document.activeElement.id==='lt'));
+  const returns=await page.evaluate(()=>window.left);
+  await page.fill('#lt','Send the seminar notes');await page.press('#lt','Enter');
+  ok('Widget capture returns after a durable save',await page.evaluate(n=>window.left===n+1,returns));
+  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.server)).some(x=>x.t==='Send the seminar notes'));
+  await page.fill('#lt','Another thought');await page.press('#lt','Enter');
+  ok('Later stays open for ordinary saves',await page.evaluate(n=>window.left===n+1,returns));
   await ctx.close();
   const first=Date.now()-40000;
   const timer={cat:'study',at:first,first,acc:0,paused:false,tgt:35};
@@ -132,6 +151,39 @@ const browser=await chromium.launch();
     await readerPage.ctx.close();
   }
 }
+// Details, timeline positioning, return routes and capture are read-only until explicit Save.
+{
+ const item={date:today,id:'now17',title:'Review linear algebra and practice the first set of questions',step:'Open lecture 7',at:1155,len:45,cat:'Study',history:[]};
+ const any={...item,id:'any17',at:null,title:'Read the chapter'};
+ const cache={['d-'+today]:{date:today,plan:[item,any]}};
+ const {page,ctx}=await newPage(browser,{cache,viewport:{width:390,height:844},touch:true});
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ const cal=page.frameLocator('#calendarFrame'),details=cal.locator('dialog.itemSheet[open]');
+ await page.locator('.nextTask .readTitle').click();
+ ok('Today opens details without an editor',await details.isVisible()&&!await cal.locator('#editor').isVisible());
+ await details.locator('[data-cmd=close]').click();
+ ok('Closing details returns to Today',await page.isVisible('.nextTask'));
+ await page.evaluate(()=>window.dailyWidgetOpen('item','now17'));
+ const hours=cal.locator('#hours');
+ ok('Widget reveals selected time',await hours.evaluate(el=>{
+   const y=el.querySelector('.grid').offsetHeight*1155/1440-el.scrollTop;
+   return y>=0&&y+el.getBoundingClientRect().top<el.ownerDocument.querySelector('#modal').getBoundingClientRect().top;
+ }));
+ await page.evaluate(()=>window.dailyBack());
+ await goTab(page,'calendar');
+ const view=async name=>cal.locator('[data-cmd=view][data-id="'+name+'"]:visible').first().click();
+ await view('Week');await view('Day');
+ ok('Day view shows current time',await hours.evaluate(el=>{
+   const now=new Date(),y=el.scrollHeight*(now.getHours()*60+now.getMinutes())/1440-el.scrollTop;
+   return y>=-3&&y<=el.clientHeight+3
+ }));
+ await hours.evaluate(el=>el.scrollTop=70);
+ await page.evaluate(()=>window.frames[0].calendarAPI.refresh());
+ ok('Passive refresh does not steal scroll',await hours.evaluate(el=>Math.abs(el.scrollTop-70)<2));
+ ok('Reading details never writes records',!await page.evaluate(()=>window.writes));
+ await ctx.close()
+}
+
 /* ---- T1: neutral defaults for a genuinely new user ---- */
 {
   const {ctx,page}=await newPage(browser);
@@ -412,9 +464,10 @@ const browser=await chromium.launch();
   ok('Offline initial read cannot write defaults',!await page.isVisible('#ttgo')&&!await page.evaluate(()=>window.writes));
   await page.evaluate(()=>{window.offline=false});
   await page.click('#retry');
-  await page.waitForSelector('[data-start="reading"]');
+  await page.waitForSelector('#fullPlan');
+  await expandDay(page);
   ok('Restored timetable uses saved clock format',(await page.textContent('.tt .t'))==='1:10 PM');
-  await page.click('[data-start="reading"]');
+  await page.click('.tt [data-start="reading"]');
   const data=await readCache(page);
   ok('One tap starts with synced target and preserves settings',data.timer.tgt===37&&data.cfg.extra&&data.cfg.unit==='lb');
   await ctx.close();

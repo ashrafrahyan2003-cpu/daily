@@ -377,6 +377,7 @@ main{padding-top:calc(20px + var(--safe-top));padding-bottom:calc(100px + var(--
 .rowLabel,.planLinks,.laterRow,.optionRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .rowLabel{font-size:15px;color:var(--tone);font-weight:600;overflow-wrap:anywhere}
 .rowLabel button{letter-spacing:2px;min-width:44px;min-height:44px;margin:-8px -9px -8px 0}
+.readTitle{display:block;color:inherit;font:inherit;line-height:inherit;text-align:inherit;letter-spacing:inherit;padding:0;max-width:100%;overflow-wrap:anywhere;background:none;border:0;cursor:pointer}
 .nextTask h2,.openHour h2{font-size:clamp(32px,4.6vw,48px);font-weight:695;letter-spacing:-.045em;line-height:1.09;margin:13px 0 8px;overflow-wrap:anywhere}
 .nextTask .when,.openHour p{font-size:15px;color:var(--mut)}
 .nextTask p{font-size:17px;line-height:1.48;max-width:42ch;margin:17px 0 0;white-space:pre-line;overflow-wrap:anywhere}
@@ -1083,7 +1084,10 @@ const wideToday=matchMedia('(min-width:1000px)');
 const tabs=['today','calendar','focus','body','mem','later','more','insights','settings'];
 const isPlanner=()=>S.tab==='calendar'||S.tab==='insights';
 let homeY=0,expandedPlan=false,earlierOpen=false;
+let captureLater=false,laterDraft='';
 function switchTab(tab,jump){
+  if(tab!=='later')captureLater=false;
+  if(S.tab==='later'&&$('#lt'))laterDraft=$('#lt').value;
   if(!tabs.includes(tab))return;
   const from=S.tab;
   if(from==='today')homeY=scrollY;
@@ -1093,7 +1097,7 @@ function switchTab(tab,jump){
   }
   if(tab==='calendar'||tab==='insights'){
     if(!isPlanner()){calendarReturn=from;calendarScroll=scrollY}
-    calendarJump={...jump,insights:tab==='insights'};
+    calendarJump={enter:!isPlanner(),...jump,insights:tab==='insights'};
   }
   S.tab=tab;
   render();
@@ -1140,7 +1144,7 @@ function currentDay(k,items,first,rows){
        <button class="btn" data-tick="${esc(row?.id||task.id)}" data-task="${esc(task.id)}">${actionIcon('M4 12l5 5L20 6',17)} Done</button>`;
     hero=`<section class="nextTask" style="--category:${tint}">
     <div class="rowLabel"><span>${label} · ${esc(cat)}</span><button aria-label="${r?'Open focus session':'Edit task'}" data-do="${r?'focus':'edit'}" data-id="${esc(task?.id)}">•••</button></div>
-    <h2>${esc(r?.title||task?.title||cat)}</h2>
+    <h2>${task?'<button class="readTitle" data-do="details" data-id="'+esc(task.id)+'">'+esc(r?.title||task.title)+'</button>':esc(r?.title||cat)}</h2>
     <div class="when">${r?'<span class="liveClock num">'+clk(elapsed(r))+'</span> · '+r.tgt+' min target':range}</div>
     ${step?'<p>'+esc(step)+'</p>':''}<div class="row">${controls}</div></section>`;
   }else{
@@ -1148,8 +1152,8 @@ function currentDay(k,items,first,rows){
     ${first&&!schedule.length?'<p>'+esc(first)+'</p>':''}<button class="btn pri" data-do="plan">＋ Plan something</button><button class="btn ghost" data-do="quick">Start a focus session</button></section>`;
   }
   const earlier=missed.length?`<details id="missed" ${earlierOpen?'open':''}><summary>Earlier today · ${missed.length} unfinished</summary>
-    ${missed.map(x=>`<div class="laterRow"><button data-do="edit" data-id="${esc(x.id)}">${time(x)} · ${esc(x.title)}</button>${!r?`<button class="btn" data-start="${esc(slug(x.cat))}" data-task="${esc(x.id)}" data-now="true">Start</button>`:''}</div>`).join('')}</details>`:'';
-  const upcoming=future.length?`<div class="upcoming"><h3>Up next</h3>${future.map(x=>`<button data-do="edit" data-id="${esc(x.id)}"><time>${time(x)}</time><span>${esc(x.title)}</span><i>›</i></button>`).join('')}</div>`:'';
+    ${missed.map(x=>`<div class="laterRow"><button data-do="details" data-id="${esc(x.id)}">${time(x)} · ${esc(x.title)}</button>${!r?`<button class="btn" data-start="${esc(slug(x.cat))}" data-task="${esc(x.id)}" data-now="true">Start</button>`:''}</div>`).join('')}</details>`:'';
+  const upcoming=future.length?`<div class="upcoming"><h3>Up next</h3>${future.map(x=>`<button data-do="details" data-id="${esc(x.id)}"><time>${time(x)}</time><span>${esc(x.title)}</span><i>›</i></button>`).join('')}</div>`:'';
   const header=`<div class="top homeTop"><h1>${isToday?'<span class="onlyReader">Today </span>'+esc(nextTitle(k)):esc(dayHead(k))}</h1>
    <div class="daynav"><button data-day="-1" aria-label="Previous day">‹</button>${isToday?'':'<button data-day="0">Today</button>'}<button data-day="1" aria-label="Next day">›</button></div></div>`;
   return `<div class="today-plan${isToday?' front':''}">${header}${isToday?hero+earlier+upcoming:''}
@@ -1179,7 +1183,7 @@ function morePage(){
 function vToday(){
   const k=S.day,D=day(k),td=dk(new Date()),isT=k===td,items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
 
-  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t.includes(':')?fmtT(atTime(k,x.t)):x.t}</span><span><span class="l">${x.flag?'★ ':''}${esc(x.lab)}</span>${x.step?`<br><span class="k">${esc(x.step)}</span>`:''}${x.cat?`<br><span class="k">${esc(x.calendarCat||catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&!x.free&&!on&&isT&&!timerRunning()?`<button class="play" data-start="${esc(x.cat)}" data-task="${esc(x.task)}">Start</button>`:''}${x.free?eventControl(k,x):`<button class="tick" aria-pressed="${on}" data-tick="${esc(x.id)}" data-task="${esc(x.task)}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
+  const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t.includes(':')?fmtT(atTime(k,x.t)):x.t}</span><span><button class="l readTitle" data-do="details" data-id="${esc(x.task)}">${x.flag?'★ ':''}${esc(x.lab)}</button>${x.step?`<br><span class="k">${esc(x.step)}</span>`:''}${x.cat?`<br><span class="k">${esc(x.calendarCat||catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&!x.free&&!on&&isT&&!timerRunning()?`<button class="play" data-start="${esc(x.cat)}" data-task="${esc(x.task)}">Start</button>`:''}${x.free?eventControl(k,x):`<button class="tick" aria-pressed="${on}" data-tick="${esc(x.id)}" data-task="${esc(x.task)}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
   const C=cfg(),fl=D.food||[],kc=fl.reduce((a,f)=>a+(+f.k||0),0),pr=fl.reduce((a,f)=>a+(+f.p||0),0);
   const wk=weekCal(k);C.kcal=dailyTarget(k,C).value;
   const lib=foods();
@@ -1481,12 +1485,24 @@ async function refreshWidgetOnly(reader){
 window.dailyWidgetRefresh=async()=>{if(S.uid&&ready){await pull();nbWidget()}};
 window.dailyWidgetOpen=(tab,id)=>{
   if(!ready||!S.uid)return;
+  if(tab==='capture'){
+    captureLater=true;switchTab('later');
+    const input=$('#lt');
+    if(input){input.focus();NB()?.showNoteKeyboard?.()}
+    else captureLater=false;
+    return;
+  }
   if(tab==='add')showCalendar({date:dk(new Date()),action:'plan'});
   else if(tab==='item'){
     const date=linkedDay(id)||dk(new Date()),item=dayPlan(date).find(x=>!x.removed&&x.id===id);
-    showCalendar({date,action:item?(item.fixed?'event':'edit'):undefined,id});
+    showCalendar({date,action:item?'details':undefined,id,source:'widget'});
     if(!item)toast('This item has changed. Refreshing the calendar.');
   }else if(['calendar','focus','today'].includes(tab))switchTab(tab,tab==='calendar'?{date:dk(new Date())}:undefined);
+};
+window.dailyBack=()=>{
+  if(isPlanner()&&calendarClient?.back?.())return true;
+  if(captureLater){captureLater=false;$('#lt')?.blur()}
+  return false
 };
 function nativeAction(a,ts,first){
   if(a==='open'){S.tab='focus';render();return}
@@ -2280,7 +2296,7 @@ function vLater(){
   const all=laters(),open=all.filter(x=>!x.done&&!x.scheduled),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
   const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><button class="tx latername" data-ltask="${x.id}" aria-haspopup="dialog">${esc(x.t)}${x.desc?'<span class="tdot" aria-hidden="true"></span>':''}<small>${fmtD(x.at.slice(0,10))}</small></button>${x.done?'':`<button class="daylink" data-schedule="${x.id}">Schedule</button>`}<button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="lwrap"><div class="top"><div><h1>Later</h1><div class="sub">Park it here. Get back to what you were doing.</div></div></div>
-   <form class="lin" id="laterf"><input id="lt" autocomplete="off" enterkeyhint="done" placeholder="What came up?" aria-label="New item"><button class="btn pri">Save</button></form>
+   <form class="lin" id="laterf"><input id="lt" value="${esc(laterDraft)}" autocomplete="off" enterkeyhint="done" placeholder="What came up?" aria-label="New item"><button class="btn pri">Save</button></form>
    ${open.length?`<ul class="ll">${open.map(row).join('')}</ul>`:`<div class="empty"><h3>Nothing parked</h3><p>When something pulls at you mid-task, one line here, then back to work.</p></div>`}
    ${done.length?`<details id="ldd" style="margin-top:22px"${S.ldOpen?' open':''}><summary>Done (${done.length})</summary><ul class="ll">${done.map(row).join('')}</ul></details>`:''}</div>`;
 }
@@ -2380,6 +2396,7 @@ function render(){
   galleryObserver?.disconnect();
   if(wro){wro.disconnect();wro=null}
   const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;
+  if($('#lt'))laterDraft=$('#lt').value;
   if(!S.uid){$('#main').innerHTML=S.booted?vLogin():'<p class="mut">Loading…</p>';return}
   document.body.classList.toggle('out',!ready);
   if(!ready){
@@ -2500,7 +2517,18 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='lf'){e.preventDefault();const msg=$('#lmsg');msg.textContent='Signing in…';sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value}).then(({data,error})=>{if(error){msg.textContent=error.message;return}start(data.user.id)});return}
   if(e.target.id==='ff'){e.preventDefault();const g=parseFloat($('#fg').value);const f=foods()[S.food];if(!f||!(g>0))return;const D=day(S.day);touchFood();S.food=null;foodUI.open.delete(S.day);
     save('d-'+S.day,appendFood(D,[{f:f.n.split(',')[0],g,k:f.k*g/100,p:f.p*g/100}]))}
-  else if(e.target.id==='laterf'){e.preventDefault();const v=$('#lt').value.trim();if(!v)return;$('#lt').value='';save('l-'+Date.now(),{t:v,at:new Date().toISOString(),done:false});$('#lt')?.focus()}
+  else if(e.target.id==='laterf'){
+    e.preventDefault();
+    const text=$('#lt').value.trim();if(!text)return;
+    const id='l-'+Date.now(),record={t:text,at:new Date().toISOString(),done:false};
+    $('#lt').value='';laterDraft='';save(id,record);
+    if(captureLater){
+      let durable=false;
+      try{durable=JSON.parse(localStorage.getItem(QK())||'{}')[id]?.t===text}catch{}
+      if(!durable){toast('Keep Daily open until this note syncs.');return}
+      captureLater=false;$('#lt')?.blur();NB()?.leaveWidget?.()
+    }else $('#lt')?.focus()
+  }
   else if(e.target.id==='madd'){
     e.preventDefault();
     const times=timeRange($('#md').value,$('#mst').value,$('#men').value);if(!times)return;
@@ -2691,6 +2719,7 @@ function syncCalendar(){
 window.DailyCalendar={
   read:calendarState,write:applyCalendar,openColour,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
   dark:()=>document.documentElement.classList.contains('dark'),theme,visible:isPlanner,openSettings:()=>switchTab('settings'),section:tab=>{if(isPlanner()){S.tab=tab;renderNav()}},
+  leaveWidget:()=>{if(NB()?.leaveWidget)NB().leaveWidget();else window.DailyCalendar.back()},
   native:()=>!!NB(),message:toast,status:()=>S.note,
   ready:client=>{calendarClient=client;syncCalendar()},back:()=>{S.tab=calendarReturn;render();window.scrollTo(0,calendarScroll)},
   reminder:title=>toast('Reminder · '+title)
@@ -3024,6 +3053,7 @@ function handleExtra(t,d){
   else if(act==='quick'){
     if(T())switchTab('focus');else{const keys=Object.keys(cats());startTimer(keys.includes(cfg().lastCat)?cfg().lastCat:keys[0]||'study',null,S.tab==='today')}
   }
+  else if(act==='details'||act==='event')showCalendar({date:S.day,action:'details',source:'today',id:d.id});
   else if(act==='templates')templates();
   else if(act==='close'){$('#layer').innerHTML='';render()}
   else showCalendar({date:act==='analysis'?undefined:S.day,action:act,id:d.id});

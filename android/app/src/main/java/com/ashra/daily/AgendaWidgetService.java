@@ -30,7 +30,10 @@ public class AgendaWidgetService extends RemoteViewsService {
 
         @Override
         public void onDataSetChanged() {
-            data = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(System.currentTimeMillis()));
+            long now = System.currentTimeMillis();
+            data = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now));
+            int start = data == null ? 0 : data.agendaStart(now);
+            AgendaWidgetProvider.rowsReady(c, data, start, now);
             rows = data == null ? new ArrayList<>() : new ArrayList<>(data.blocks);
         }
 
@@ -45,7 +48,7 @@ public class AgendaWidgetService extends RemoteViewsService {
         @Override
         public RemoteViews getViewAt(int i) {
             WidgetData.Block b = rows.get(i);
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_agenda_row);
+            RemoteViews v = new RemoteViews(c.getPackageName(), b.done ? R.layout.widget_agenda_completed : R.layout.widget_agenda_row);
             v.setInt(R.id.tint, "setBackgroundColor", WidgetData.parseColor(b.color));
             v.setTextViewText(R.id.time, data.range(b));
             v.setTextViewText(R.id.title, b.title);
@@ -63,7 +66,7 @@ public class AgendaWidgetService extends RemoteViewsService {
 
         @Override
         public int getViewTypeCount() {
-            return 1;
+            return 2;
         }
 
         @Override

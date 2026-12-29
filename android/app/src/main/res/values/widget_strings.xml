@@ -15,4 +15,9 @@
     <string name="empty">No events today</string>
     <string name="time">10:00 AM – 11:30 AM</string>
     <string name="add_task">Add task</string>
+    <string name="later0">Daily · Later</string>
+    <string name="later1">Daily · Quick note</string>
+    <string name="later_name">Later</string>
+    <string name="later_hint">What came up?</string>
+    <string name="capture_note">Add a Later note</string>
 </resources>

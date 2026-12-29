@@ -106,6 +106,10 @@ public class MainActivity extends Activity {
             return WindowInsetsCompat.CONSUMED;
         });
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         ViewCompat.requestApplyInsets(root);
         web.loadUrl(urlFor(getIntent()));
     }
@@ -113,6 +117,17 @@ public class MainActivity extends Activity {
     private String urlFor(Intent i) {
         String act = i == null ? null : i.getStringExtra("timerAction");
         return "open".equals(act) ? BASE + "?tab=focus" : BASE;
+    }
+
+    // Legacy devices use this path. Android 13+ routes gestures to the callback registered above.
+    @SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() { handleBack(); }
+
+    private void handleBack() {
+        if (!pageReady) { moveTaskToBack(true); return; }
+        web.evaluateJavascript("window.dailyBack?.() === true", result -> {
+            if (!"true".equals(result)) moveTaskToBack(true);
+        });
     }
 
     private void navigate() {
@@ -250,6 +265,26 @@ public class MainActivity extends Activity {
 
     public class Bridge {
         @JavascriptInterface
+        public void showNoteKeyboard() {
+            runOnUiThread(() -> {
+                web.requestFocus();
+                web.postDelayed(() -> {
+                    if (web.hasWindowFocus()) getSystemService(android.view.inputmethod.InputMethodManager.class)
+                            .showSoftInput(web, 0);
+                }, 120);
+            });
+        }
+
+        @JavascriptInterface
+        public void leaveWidget() {
+            runOnUiThread(() -> {
+                getSystemService(android.view.inputmethod.InputMethodManager.class)
+                        .hideSoftInputFromWindow(web.getWindowToken(), 0);
+                moveTaskToBack(true);
+            });
+        }
+
+        @JavascriptInterface
         public boolean handlesInsets() { return true; }
 
         @JavascriptInterface
@@ -280,8 +315,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasPendingWidgets() {
+            Intent nav = pendingNavigation;
             return TimerStore.pending(MainActivity.this) ||
-                    (pendingNavigation != null && pendingNavigation.hasExtra("tab"));
+                    (nav != null && nav.hasExtra("tab") && !"capture".equals(nav.getStringExtra("tab")));
         }
 
         @JavascriptInterface

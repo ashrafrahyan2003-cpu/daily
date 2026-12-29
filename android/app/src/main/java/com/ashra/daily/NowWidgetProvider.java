@@ -21,10 +21,12 @@ public class NowWidgetProvider extends AppWidgetProvider {
         for (int id : m.getAppWidgetIds(new ComponentName(c, NowWidgetProvider.class))) update(c, m, id);
     }
     private static void update(Context c, AppWidgetManager m, int id) {
-        int height = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160);
+        Bundle size = m.getAppWidgetOptions(id);
+        boolean portrait = c.getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int height = size.getInt(portrait ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160);
         boolean compact = height < 156 || c.getResources().getConfiguration().fontScale > 1.15f;
         TimerState t = TimerStore.load(c);
-        m.updateAppWidget(id, t == null ? blockView(c, compact) : timerView(c, t, compact));
+        m.updateAppWidget(id, t == null ? blockView(c, compact, height) : timerView(c, t, compact));
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         for (int id : ids) update(c, m, id);
@@ -70,7 +72,7 @@ public class NowWidgetProvider extends AppWidgetProvider {
         return v;
     }
 
-    private static RemoteViews blockView(Context c, boolean compact) {
+    private static RemoteViews blockView(Context c, boolean compact, int height) {
         long now = System.currentTimeMillis();
         WidgetData d = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now));
         WidgetData.Block b = d == null ? null : d.next(now);
@@ -80,7 +82,13 @@ public class NowWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.daynum, new SimpleDateFormat("d", Locale.getDefault()).format(date));
         v.setViewVisibility(R.id.tint, b == null ? View.GONE : View.VISIBLE);
         v.setViewVisibility(R.id.btn_done, b == null || b.fixed ? View.GONE : View.VISIBLE);
-        v.setViewVisibility(R.id.step, b == null || compact || b.step.isEmpty() ? View.GONE : View.VISIBLE);
+        float scale = c.getResources().getConfiguration().fontScale;
+        float budget = (height - 72) / scale;
+        int titleLines = budget >= 105 ? 3 : 2;
+        int stepLines = Math.min(2, (int) ((budget - titleLines * 18 - 20) / 15));
+        v.setInt(R.id.title, "setMaxLines", titleLines);
+        v.setInt(R.id.step, "setMaxLines", Math.max(1, stepLines));
+        v.setViewVisibility(R.id.step, b == null || compact || stepLines < 1 || b.step.isEmpty() ? View.GONE : View.VISIBLE);
         v.setOnClickPendingIntent(R.id.root, open(c, b == null ? "calendar" : "item", b == null ? null : b.id, 28));
         if (b == null) {
             v.setTextViewText(R.id.title, d == null ? "Open Daily to sync" : "No upcoming events");

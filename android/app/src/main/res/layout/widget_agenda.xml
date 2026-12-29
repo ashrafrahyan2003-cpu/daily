@@ -23,7 +23,8 @@
             android:text="@string/add" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:contentDescription="@string/add_task" android:background="@drawable/bg_btn_secondary"/>
     </LinearLayout>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1">
-        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:stackFromBottom="true"
             android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" />
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
         android:textSize="15sp" android:textColor="@color/w_ink2" android:includeFontPadding="false"

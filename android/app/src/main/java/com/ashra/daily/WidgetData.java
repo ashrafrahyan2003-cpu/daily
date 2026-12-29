@@ -112,6 +112,20 @@ public class WidgetData {
         return event != null ? event : anytime != null ? anytime : future;
     }
 
+    // Stable sort preserves times within each group. Earlier rows remain scrollable.
+    int agendaStart(long now) {
+        int minute = minuteOfDay(now);
+        Block priority = next(now);
+        blocks.sort(java.util.Comparator.comparingInt(b -> agendaGroup(b, priority, minute)));
+        return priority == null ? 0 : blocks.indexOf(priority);
+    }
+
+    private static int agendaGroup(Block b, Block current, int minute) {
+        if (b == current) return 1;
+        if (b.done || (!b.allDay && b.at >= 0 && b.at + b.len <= minute)) return 0;
+        return 2;
+    }
+
     static int parseColor(String c) {
         try { return android.graphics.Color.parseColor(c); }
         catch (Exception e) { return 0xFF8E8E93; }
