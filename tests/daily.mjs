@@ -725,6 +725,99 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
     ok('Service worker reloads cached app and journal offline',await page.inputValue('#journal')==='A cached note');
   }finally{await ctx.close();server.close()}
 }
+/* A historical colour change must never mutate the original source records. */
+{
+  const priorDay=addD(today,-1),names=['Security','DPP','Networks'];
+  const cache={cfg:{cats:'Study, Work, Security, DPP, Networks',foods:'Rice | 350 | 7',organizer:{security:{label:'Security',parent:'study'},dpp:{label:'DPP',parent:'study'},networks:{label:'Networks',parent:'study',archived:true}}},
+   'calendar-colors':{Security:'#008fa8',DPP:'#008fa8',Networks:'#008fa8',Custom:'#3095b1'},
+   ['d-'+today]:{date:today,tt:'09:10 Security prep @security',journal:'Test notes',w:81,food:[{f:'Rice',g:100,k:350,p:7}]},
+   's-first':{date:today,cat:'security',start:at(today,'08:00'),mins:120},
+   's-second':{date:today,cat:'dpp',start:at(today,'10:00'),mins:65},
+   's-third':{date:today,category:'networks',start:at(today,'11:10'),minutes:10},
+   's-fourth':{date:priorDay,cat:'dpp',start:at(priorDay,'09:00'),mins:140},
+   's-fifth':{date:priorDay,cat:'security',start:at(priorDay,'12:00'),mins:412}
+  };
+  const {ctx,page}=await newPage(browser,{cache,viewport:{width:360,height:800},touch:true});
+  const f=page.frameLocator('#calendarFrame'),sheet=page.locator('#colourSheet');
+  const hold=async target=>{
+    await target.evaluate(x=>x.scrollIntoView({block:'center'}));
+    const b=await target.boundingBox(),cdp=await ctx.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+    await page.waitForTimeout(620);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+  };
+  const pick=async hex=>{await sheet.locator('summary').click();await page.fill('#hexHue',hex)};
+  const apply=()=>sheet.locator('[data-apply]').click();
+  await goTab(page,'insights');
+  await f.locator('.periodRange [data-id=Custom]').click();
+  await f.locator('#choosePeriod [name=from]').fill(priorDay);
+  await f.locator('#choosePeriod [name=through]').fill(today);await f.locator('#choosePeriod button').click();
+  const dots=f.locator('.sliceRow>.colourDot i'),bars=f.locator('#chart button'),mix=f.locator('.mix .ring');
+  const colours=()=>dots.evaluateAll(els=>els.map(e=>e.style.backgroundColor));
+  const hueList=await colours();
+  ok('Historical fallback subjects get distinct colours without writes',new Set(hueList).size===3&&!await page.evaluate(()=>window.writes));
+  ok('Subject slices exactly match the stacked segments',JSON.stringify(hueList)===JSON.stringify(await bars.last().locator('i span').evaluateAll(els=>els.map(e=>e.style.backgroundColor)))&&(await mix.textContent())==='12h 27m');
+  await bars.first().hover();
+  ok('Hover updates the per-subject readout',(await f.locator('#summary').textContent()).includes('6h 52m'));
+  const box=await f.locator('#chart').boundingBox(),cdp=await ctx.newCDPSession(page);
+  const slide=(type,fraction)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width*fraction,y:box.y+box.height*.52}]});
+  await slide('touchStart',.18);await page.waitForTimeout(350);await slide('touchMove',.82);await slide('touchEnd');await cdp.detach();
+  ok('Touch scrubs across the stack and lists every subject',await f.locator('#summary .barDetail span').count()===3&&(await f.locator('#summary').textContent()).includes('Networks 10m'));
+  await f.locator('.focusMode [data-id=Categories]').click();
+  ok('Categories group subjects in both charts without losing time',await dots.count()===1&&await bars.last().locator('i span').count()===1&&(await mix.textContent())==='12h 27m');
+  await f.locator('.sliceRow summary').click();
+  ok('Parent breakdown includes archived subjects',await f.locator('.sliceChild').count()===3);
+  await f.locator('.focusMode [data-id=Subjects]').click();
+  await f.locator('[data-cmd=editColour][data-id=Networks]').click();
+  ok('Twelve presets, six hidden slots',await sheet.locator('[data-swatch]').count()===12&&await sheet.locator('[data-slot]').count()===6&&!await page.isVisible('#hexHue'));
+  await pick('abcd');ok('Bad HEX is rejected',await sheet.locator('[data-apply]').isDisabled());
+  await page.fill('#hexHue','6B46D1');await sheet.locator('[data-slot="0"]').click();await apply();
+  let stored=await readCache(page);
+  ok('Recolouring an archived subject changes only palette metadata',stored['focus-colours']?.['hue-networks']==='#6b46d1'&&stored['focus-colours']['slot-0']==='#6b46d1'&&Object.keys(cache).every(k=>JSON.stringify(stored[k])===JSON.stringify(cache[k])));
+  ok('Recolouring updates the ring and keeps other colours stable',(await mix.getAttribute('style')).includes('#6b46d1')&&(await colours()).slice(0,2).join()===hueList.slice(0,2).join());
+  await goTab(page,'focus');
+  ok('Archived subject remains hidden in Focus',await page.locator('[data-cat=networks]').count()===0);
+  await hold(page.locator('[data-cat=security]'));await sheet.waitFor();
+  await pick('#a441bc');await hold(sheet.locator('[data-slot="0"]'));await sheet.locator('[data-replace]').click();
+  await apply();
+  stored=await readCache(page);
+  ok('Holding a Focus chip edits its colour without selecting it',stored['focus-colours']['slot-0']==='#a441bc'&&await page.getAttribute('[data-cat=study]','aria-pressed')==='true');
+  await page.click('[data-cat=security]');
+  ok('Focus ring uses the chosen colour',await page.getAttribute('#arc','stroke')==='#a441bc');
+  await goTab(page,'settings');await page.click('#org summary');await page.click('[data-colour=study]');
+  await sheet.locator('summary').click();await hold(sheet.locator('[data-slot="0"]'));await sheet.locator('[data-remove]').click();
+  await sheet.locator('[data-swatch="#42bfe5"]').click();await apply();
+  stored=await readCache(page);
+  ok('Deleting a slot leaves its assigned colour intact',stored['focus-colours']['slot-0']===null&&stored['focus-colours']['hue-security']==='#a441bc'&&stored['focus-colours']['hue-study']==='#42bfe5');
+  await goTab(page,'calendar');await f.locator('.phoneTools [data-cmd=panel]').click();
+  ok('Calendar receives the shared subject colour',(await f.locator('aside [data-id=Security] .box').getAttribute('style')).includes('#a441bc'));
+  await ctx.close();
+  const other=await newPage(browser,{cache:stored});
+  await goTab(other.page,'focus');
+  const res=await other.page.evaluate(()=>window.DailyCalendar.read());
+  ok('A fresh device sees colours, preserved custom choices and archived state',res.calendars.Security==='#a441bc'&&res.calendars.Custom==='#3095b1'&&res.groups.find(x=>x.key==='networks').archived);
+  await other.page.click('[data-start="study"]');
+  const beforeTimer=await readCache(other.page);
+  await holdActiveChip();
+  async function holdActiveChip(){
+    const chip=other.page.locator('[data-tcat=security]');
+    await chip.click({delay:620});
+    await other.page.locator('#colourSheet [data-swatch="#ff9031"]').click();
+    await other.page.click('#colourSheet [data-apply]')
+  }
+  const afterTimer=await readCache(other.page);
+  ok('Editing a different chip during focus keeps the running session intact',!!beforeTimer.timer&&JSON.stringify(beforeTimer.timer)===JSON.stringify(afterTimer.timer)&&afterTimer['focus-colours']['hue-security']==='#ff9031');
+  await goTab(other.page,'today');
+  ok('Today shares the active session colour',await other.page.locator('.nextTask').evaluate(e=>e.style.getPropertyValue('--category')==='#42bfe5'));
+  await goTab(other.page,'settings');await other.page.click('#org summary');
+  await other.page.fill('#addSubject [name=name]','Calculus');
+  await other.page.selectOption('#addSubject [name=parent]','study');await other.page.click('#addSubject button');
+  const subjects=await other.page.evaluate(()=>window.DailyCalendar.read().groups);
+  const added=subjects.find(o=>o.name==='Calculus');
+  ok('New subjects have an independent unused colour',added?.parent==='study'&&!subjects.some(o=>o.key!==added.key&&o.color===added.color));
+  await other.ctx.close()
+}
+
 /* The combined Today and Calendar use a single day document. */
 {
   const id='d-'+today,previous=addD(today,-1),task=(k,title,at,date=today,cat='Study')=>{

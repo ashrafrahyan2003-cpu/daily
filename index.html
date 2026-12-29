@@ -460,6 +460,48 @@ body.homeScrolled:has(.front .liveClock) #sessionDock{display:block}
  .options .card{padding-inline:13px}
 }
 @media(max-width:360px){.homeTop h1{font-size:16px}.nextTask .btn{padding-inline:12px;font-size:14px}.nextTask .row{gap:6px}.homeTop .daynav button{min-width:40px}}
+body:has(#colourSheet[open]){overflow:hidden}
+#colourSheet{position:fixed;inset:0;margin:auto;width:min(410px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 30px);overscroll-behavior:contain;border:1px solid var(--line);border-radius:24px;padding:12px clamp(12px,4vw,22px) 20px;background:var(--s1);color:var(--ink);box-shadow:0 12px 64px #0002}
+#colourSheet::backdrop{background:#05060a70}
+#colourSheet .colourHead,.colourPreview,.hueInputs,.slotActions{display:flex;align-items:center;gap:12px}
+#colourSheet .colourHead{justify-content:space-between;margin-bottom:12px}
+#colourSheet h2{font-size:17px;text-align:center;overflow-wrap:anywhere;line-height:1.3}
+#colourSheet button,#colourSheet summary,.groupChoice .hueEdit{min-width:44px;min-height:44px;touch-action:manipulation}
+#colourSheet button:disabled{opacity:.42}
+#colourSheet [data-apply]{font-weight:680}
+.colourPreview{background:var(--s2);border-radius:16px;padding:14px;margin-bottom:16px}
+.colourPreview i{flex:none;width:24px;height:24px;border-radius:50%}
+.colourPreview strong{font-size:15px;overflow-wrap:anywhere}
+.colourPreview span{margin-left:auto;font-size:13px;color:var(--mut)}
+.hueGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px 0}
+.hueGrid button,.hueGrid i{display:grid;place-items:center}
+.hueGrid i,.hueEdit i,.colourPreview i{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 13%,transparent)}
+.hueGrid i{width:32px;height:32px;border-radius:50%;font-weight:650;font-size:19px;font-style:normal}
+.hueGrid button[aria-pressed=true] i{outline:2px solid var(--ink);outline-offset:3px}
+.hueGrid .empty i{color:var(--mut);border:1px dashed var(--mut);box-shadow:none}
+.hueGrid .editing{background:var(--s2);border-radius:12px}
+#colourSheet details{margin-top:16px;border-top:1px solid var(--line)}
+#colourSheet summary{color:var(--acc);padding:16px 0 2px;font-size:15px;cursor:pointer}
+.hueInputs{margin:14px 0;padding:0 5px}
+.hueInputs input{height:44px;font-size:16px}
+.hueInputs label{display:flex;align-items:center;gap:12px;color:var(--mut);margin:0}
+#customHue{padding:3px 6px;width:78px;cursor:pointer;flex:none}
+#hexHue[aria-invalid=true]{border-color:var(--acc)}
+#colourSheet p{line-height:1.4;margin-top:12px;padding:0 4px}
+.slotActions{margin-top:12px;gap:6px;flex-wrap:wrap}
+.slotActions[hidden]{display:none}
+.slotActions button{flex:1;padding:0 6px}
+.slotActions [data-remove]{color:var(--acc)}
+.cats [data-cat],.cats [data-tcat],.savedHues button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.cats [data-cat],.cats [data-tcat]{min-height:44px}
+.groupChoice .hueEdit{display:flex;align-items:center;text-align:left;overflow-wrap:anywhere;margin-left:-10px;font-size:14px;gap:2px;line-height:1.25}
+.hueEdit i{display:block;width:17px;height:17px;margin:0 10px;flex:none;border-radius:50%}
+@media(max-width:500px){
+ #colourSheet{margin:auto auto calc(10px + var(--safe-bottom))}
+ .groupChoice{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 64px}
+ .groupChoice .hueEdit{font-size:13px}
+}
+@media(max-width:340px){#colourSheet{padding-inline:10px;width:calc(100% - 12px)}.subject{padding-left:6px}}
 </style>
 
 </head><body>
@@ -481,6 +523,7 @@ body.homeScrolled:has(.front .liveClock) #sessionDock{display:block}
 </div>
 <iframe id="calendarFrame" title="Daily Calendar" inert></iframe>
 <div id="sessionDock"></div>
+<dialog id="colourSheet" aria-labelledby="colourTitle"></dialog>
 <div id="layer"></div>
 
 <script src="supabase.js"></script>
@@ -496,7 +539,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fmtD=k=>{const d=parseD(k);return WD[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]};
 const r0=n=>Math.round(n);
-const PAL=['var(--green)','var(--blue)','var(--acc)','#c9a0ff','#ffd166','#7ee0d3'];
+
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const cats=()=>{
   const o=Object.create(null),prefs=cfg().organizer||{};
@@ -564,6 +607,7 @@ function persist(){
   }catch(e){S.note='Device storage is full or unavailable. Keep Daily open until synced and export a backup.'}
 }
 function put(id,obj){
+  hueCache=null;
   touched?.add(id);
   if(obj===null)delete S.docs[id];else S.docs[id]=obj;
 }
@@ -964,11 +1008,12 @@ function importBackup(){
       (x.at==null||Number.isFinite(x.at))&&Number.isFinite(x.len)&&
       (!x.attendance||['attended','missed'].includes(x.attendance.status));
     for(const [id,d] of items){
+      if(id===colourKey&&Object.entries(d).some(([k,c])=>!(/^hue-[a-z0-9-]+$/.test(k)&&isHex(c)||/^slot-[0-5]$/.test(k)&&(c===null||isHex(c)))))throw Error();
       if(id==='calendar-colors'&&Object.entries(d).some(([k,c])=>!validName(k)||!validColor(c)))throw Error();
       if(id.startsWith('activity-')&&(!validName(d.cat)||!/^s-[\w-]+$/.test(d.id)))throw Error();
       if(id.startsWith('d-')&&d.plan&&(!Array.isArray(d.plan)||!d.plan.every(validItem)))throw Error();
     }
-    if(!items.length||items.some(([id,x])=>!(/^(cfg|goal|calendar-colors|activity-[\w-]+|[dmsl]-[\w-]+)$/.test(id)&&x&&typeof x==='object'&&!Array.isArray(x))))throw Error();
+    if(!items.length||items.some(([id,x])=>!(/^(cfg|goal|calendar-colors|focus-colours|activity-[\w-]+|[dmsl]-[\w-]+)$/.test(id)&&x&&typeof x==='object'&&!Array.isArray(x))))throw Error();
     // Existing values win conflicts. Missing fields (including legacy session
     // detail and settings) and whole missing documents can be restored.
     const changes={};
@@ -1510,8 +1555,8 @@ function vFocus(){
   const percat=used.map(c=>`<span class="chip"><span class="dot" style="background:${catOf(c).c}"></span> ${esc(catOf(c).n)} <b class="num">${hm(byDay.reduce((a,b)=>a+(b.c[c]||0),0))}</b></span>`).join('');
   const td=dk(new Date());
   const thisWeek=ss.filter(s=>s.date>=m&&s.date<addD(m,7)),older=ss.filter(s=>s.date<m);
-  const catBtns=attr=>keys.map(c=>`<button ${attr}="${c}" aria-pressed="${(t?t.cat:S.cat)===c}"><span class="dot" style="background:${CS[c].c}"></span>${esc(CS[c].n)}</button>`).join('');
-  return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="top"><div><h1>Focus</h1><div class="sub">Only active time counts. Pauses don't.</div></div></div>
+  const catBtns=attr=>keys.map(c=>`<button ${attr}="${c}" aria-keyshortcuts="Alt+Enter" title="Hold to change colour" aria-pressed="${(t?t.cat:S.cat)===c}"><span class="dot" style="background:${CS[c].c}"></span>${esc(CS[c].n)}</button>`).join('');
+  return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="top"><div><h1>Focus</h1><div class="sub">Hold a subject to change its colour.</div></div></div>
   <section class="card"><div class="ringwrap">
    <div class="ring" id="ring"><svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="${R}" fill="none" stroke="var(--s2)" stroke-width="14"/><circle id="arc" cx="150" cy="150" r="${R}" fill="none" stroke="${over?'var(--acc)':catOf(cat).c}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${Cc}" stroke-dashoffset="${Cc*(1-frac)}"/></svg>
     <div class="in"><div class="clock num" id="clock">${clk(el)}</div><div class="mut sm" id="clk2">${t?(t.paused?'Paused · ':'')+(over?'over target · ':'')+'target '+t.tgt+' min':'ready'}</div></div></div>
@@ -2360,7 +2405,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='vorig'){const m=memories()[S.vi];if(m&&m.drive)window.open('https://drive.google.com/file/d/'+encodeURIComponent(m.drive)+'/view','_blank','noopener')}
 });
 document.addEventListener('toggle',e=>{const id=e.target.id;if(['org','archived','missed','fullPlan','planPrefs'].includes(id)){if(!e.target.isConnected)return;const open=e.target.open;if(id==='org')S.orgOpen=open;if(id==='archived')S.archiveOpen=open;if(id==='fullPlan')expandedPlan=open;if(id==='missed')earlierOpen=open;if(id==='planPrefs')S.planPrefs=open;return}if(id==='ldd')S.ldOpen=e.target.open;else if(id==='fset')S.fsetOpen=e.target.open;else if(id==='bset')S.bsetOpen=e.target.open;else if(id==='blib')S.blibOpen=e.target.open;else if(id==='bdata')S.bdataOpen=e.target.open},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#mcancel')){$('#mcancel').click();return}if(e.key==='Escape'&&$('#sh')){$('#layer').innerHTML='';render();return}if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+document.addEventListener('keydown',e=>{if($('#colourSheet').open)return;if(e.key==='Escape'&&$('#mcancel')){$('#mcancel').click();return}if(e.key==='Escape'&&$('#sh')){$('#layer').innerHTML='';render();return}if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
 document.addEventListener('input',e=>{if(e.target.id==='cg'){delete e.target.dataset.kg;return}if(e.target.id==='journal'){const k=S.day,v=e.target.value;clearTimeout(journalTimer);journalTimer=setTimeout(()=>saveJournal(k,v,true),2000);return}const id=e.target.id,map={lm:'mod',ls:'score',lw:'weak',ln:'next'};if(map[id]){S.lf[map[id]]=e.target.value;const p=$('#llp');if(p)p.textContent=buildLog(S.day);const ok=!!S.lf.mod;['#savelog','[data-copy=built]'].forEach(s=>{const b=$(s);if(b)b.disabled=!ok})}});
 document.addEventListener('focusout',e=>{if(e.target.id==='journal')saveJournal(S.day,e.target.value)});
 document.addEventListener('change',e=>{
@@ -2512,9 +2557,9 @@ function calendarState(){
       segments:raw.segments||[[s.start,Math.min(s.end,s.start+s.activeMs)]]});
   }
   const groups=organizer();
-  const run=asRun(T()),calendars={...get('calendar-colors')};
+  const run=asRun(T()),calendars=Object.create(null);
   const known=[...groups.map(o=>o.name),...Object.keys(cats()).map(categoryName),...items.map(x=>x.cat),...logs.map(x=>x.cat),run?.cat];
-  for(const c of known)if(c&&!calendarDefaults.includes(c)&&!calendars[c])calendars[c]='#008fa8';
+  for(const c of known)if(c&&!(c in Object.prototype))calendars[c]=categoryHue(c);
   return structuredClone({items,sessions:logs,run,notes,calendars,groups,firstView:cfg().firstView||'Day',dates:[...dates],template:cfg().tt});
 }
 function groupDates(items){
@@ -2539,7 +2584,7 @@ function applyCalendar(prev,next){
   }
   for(const [d,journal] of Object.entries(next.notes))if(journal!==prev.notes[d])
     changes['d-'+d]={...changes['d-'+d]||day(d),journal};
-  if(!same(prev.calendars,next.calendars))changes['calendar-colors']=next.calendars;
+
   const old=new Map(prev.sessions.map(s=>[s.id,s])),keep=new Set();
   for(const s of next.sessions){
     const was=old.get(s.id);keep.add(s.id);
@@ -2578,18 +2623,177 @@ function syncCalendar(){
   client.refresh(calendarJump);calendarJump=null;
 }
 window.DailyCalendar={
-  read:calendarState,write:applyCalendar,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
+  read:calendarState,write:applyCalendar,openColour,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
   dark:()=>document.documentElement.classList.contains('dark'),theme,visible:isPlanner,openSettings:()=>switchTab('settings'),section:tab=>{if(isPlanner()){S.tab=tab;renderNav()}},
   native:()=>!!NB(),message:toast,status:()=>S.note,
   ready:client=>{calendarClient=client;syncCalendar()},back:()=>{S.tab=calendarReturn;render();window.scrollTo(0,calendarScroll)},
   reminder:title=>toast('Reminder · '+title)
 };
 // Category metadata is separate from historical session and plan records.
-function categoryHue(name){
-  const c=get('calendar-colors')?.[name];
-  return /^#[0-9a-f]{6}$/i.test(c)?c:({study:'#3678e8',work:'#9560dc',personal:'#dd811a',health:'#20a477',social:'#e35e91'}[slug(name)]||'#048c97');
+// Colour metadata is independent of category membership and historical logs.
+const presets=[
+  ['Red','#ff5147'],['Orange','#ff9031'],['Yellow','#f6c338'],['Green','#48bf68'],
+  ['Teal','#26b3a5'],['Sky','#42bfe5'],['Blue','#428bfa'],['Indigo','#6764e7'],
+  ['Purple','#a472ee'],['Orchid','#e561c5'],['Pink','#f34979'],['Grey','#8792a3']
+];
+const colourKey='focus-colours';
+const isHex=c=>typeof c==='string'&&/^#[a-f0-9]{6}$/i.test(c);
+let hueCache;
+function extraHue(i){
+  // Spread additional subjects around the colour wheel after the presets run out.
+  const h=(i*137.508+14)%360;
+  return '#'+[0,8,4].map(n=>{
+    const k=(n+h/30)%12;
+    return Math.round(255*(.56-.30*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')
+  }).join('')
 }
-function organizer(){
+function subjectColours(){
+  if(hueCache?.docs===S.docs)return hueCache.map;
+  const map=new Map(),used=new Set(),saved=get(colourKey)||{};
+  const keys=organizerRows().map(o=>o.key);
+  const old=new Map(Object.entries(get('calendar-colors')||{}).map(([name,value])=>[slug(name),value]));
+  const base={study:6,work:8,personal:1,health:3,social:10};
+  const assign=(key,c)=>{map.set(key,c.toLowerCase());used.add(c.toLowerCase())};
+  for(const key of keys){
+    const c=saved['hue-'+key],previous=old.get(key);
+    if(isHex(c))assign(key,c);
+    else if(isHex(previous)&&previous.toLowerCase()!=='#008fa8')assign(key,previous);
+  }
+  // Prefer established colours for the main categories, then unused presets.
+  let extra=0;
+  for(const key of keys){
+    if(map.has(key))continue;
+    let c=presets[base[key]]?.[1];
+    if(!c||used.has(c))c=presets.find(([,value])=>!used.has(value))?.[1];
+    while(!c||used.has(c))c=extraHue(extra++);
+    assign(key,c)
+  }
+  hueCache={docs:S.docs,map};return map
+}
+function categoryHue(name){
+  const key=slug(String(name||'Personal'));
+  return subjectColours().get(key)||presets[6][1]
+}
+function inkFor(c){
+  const rgb=c.slice(1).match(/../g).map(s=>parseInt(s,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.179?'#111':'#fff'
+}
+function openColour(name){
+  const key=slug(name),dlg=$('#colourSheet');
+  if(!key||dlg.open)return;
+  const label=organizer().find(o=>o.key===key)?.name||name;
+  const current=categoryHue(key),initial=get(colourKey)||{};
+  let chosen=current,editing=null;
+  const slots=Array.from({length:6},(_,i)=>isHex(initial['slot-'+i])?initial['slot-'+i]:null);
+  const startSlots=slots.slice();
+  dlg.innerHTML=`<div class="colourHead"><button type="button" class="daylink" data-cancel>Cancel</button>
+    <h2 id="colourTitle">${esc(label)}</h2><button class="daylink" data-apply>Done</button></div>
+    <div class="colourPreview"><i></i><strong>${esc(label)}</strong><span class="num"></span></div>
+    <div class="hueGrid" aria-label="Preset colours">${presets.map(([n,c])=>`<button aria-label="${n}" data-swatch="${c}"><i style="background:${c};color:${inkFor(c)}"></i></button>`).join('')}</div>
+    <details><summary>Custom &amp; saved colours</summary>
+      <div class="hueInputs"><input aria-label="Custom colour" type="color" id="customHue">
+      <label>HEX <input id="hexHue" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="7" placeholder="#428BFA"></label></div>
+      <div class="hueGrid savedHues">${slots.map((_,i)=>`<button data-slot="${i}"><i></i></button>`).join('')}</div>
+      <div class="slotActions" hidden><button class="btn" data-replace>Replace</button><button class="btn" data-remove>Remove</button><button class="btn ghost" data-stop>Cancel</button></div>
+      <p class="sm mut" aria-live="polite"></p>
+    </details>`;
+  const field=$('#hexHue'),well=$('#customHue'),actions=dlg.querySelector('.slotActions'),hint=dlg.querySelector('p');
+  const help='Tap + to save this colour. Hold a saved colour to replace or remove it.';
+  function draw(){
+    const valid=isHex(chosen);
+    field.setAttribute('aria-invalid',String(!valid));
+    dlg.querySelector('[data-apply]').disabled=!valid;
+    dlg.querySelector('[data-replace]').disabled=!valid;
+    if(valid){
+      dlg.querySelector('.colourPreview i').style.background=well.value=chosen;
+      dlg.querySelector('.colourPreview span').textContent=chosen.toUpperCase()
+    }
+    for(const b of dlg.querySelectorAll('[data-swatch]')){
+      const selected=b.dataset.swatch===chosen;
+      b.setAttribute('aria-pressed',String(selected));b.firstChild.textContent=selected?'✓':''
+    }
+    for(const b of dlg.querySelectorAll('[data-slot]')){
+      const i=+b.dataset.slot,c=slots[i],selected=!!c&&c===chosen;
+      b.setAttribute('aria-label',c?'Saved colour '+(i+1)+' '+c:'Save in slot '+(i+1));
+      b.setAttribute('aria-pressed',String(selected));b.disabled=!c&&!valid;
+      b.firstChild.style.background=c||'';b.firstChild.style.color=c?inkFor(c):'';
+      b.firstChild.textContent=c?(selected?'✓':''):'+';b.classList.toggle('empty',!c);
+      b.classList.toggle('editing',i===editing)
+    }
+    actions.hidden=editing===null;
+    hint.textContent=!valid?'Enter six hexadecimal digits.':editing!==null?'Slot '+(editing+1)+' · '+slots[editing].toUpperCase():help
+  }
+  function select(c){chosen=c.toLowerCase();field.value=chosen.toUpperCase();editing=null;draw()}
+  select(current);
+  well.oninput=()=>select(well.value);
+  field.oninput=()=>{chosen='#'+field.value.trim().replace(/^#/,'').toLowerCase();editing=null;draw()};
+  field.onfocus=()=>field.select();
+  dlg.onclose=()=>{if(!dlg.open)dlg.innerHTML=''};
+  dlg.oneditSlot=b=>{editing=+b.dataset.slot;draw()};
+  dlg.onclick=e=>{
+    if(e.target===dlg){
+      const r=dlg.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();
+      return
+    }
+    const b=e.target.closest('button');if(!b)return;
+    const d=b.dataset;
+    if('cancel' in d){dlg.close();return}
+    if(d.swatch)return select(d.swatch);
+    if(d.slot!=null){
+      const i=+d.slot;
+      if(slots[i])return select(slots[i]);
+      if(isHex(chosen)){slots[i]=chosen;editing=null;draw()}
+      return
+    }
+    if('apply' in d&&isHex(chosen)){
+      const saved={...get(colourKey)};let changed=false;
+      if(chosen!==current){
+        // Pin existing assignments so recolouring one subject cannot reshuffle others.
+        for(const [k,c] of subjectColours())saved['hue-'+k]=c;
+        saved['hue-'+key]=chosen;changed=true
+      }
+      slots.forEach((value,i)=>{if(value!==startSlots[i]){saved['slot-'+i]=value;changed=true}});
+      dlg.close();if(changed)save(colourKey,saved);return
+    }
+    if(editing!==null){
+      if('replace' in d&&isHex(chosen))slots[editing]=chosen;
+      if('remove' in d)slots[editing]=null;
+      editing=null;draw()
+    }
+  };
+  dlg.showModal()
+}
+// A tap still selects the subject, even during a session. A hold only edits its colour.
+function colourGestures(){
+  const target=e=>e.target.closest?.('[data-cat],[data-tcat],#colourSheet [data-slot]:not(.empty)');
+  let pending=null,suppress=null;
+  function cancel(){clearTimeout(pending?.timer);pending=null}
+  function edit(b){
+    cancel();
+    if(b.dataset.slot!=null)$('#colourSheet').oneditSlot(b);
+    else openColour(b.dataset.cat||b.dataset.tcat)
+  }
+  document.addEventListener('pointerdown',e=>{
+    cancel();suppress=null;
+    const b=target(e);if(!b||e.button!==0||!e.isPrimary)return;
+    pending={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+      if(b.isConnected){suppress=b;edit(b)}
+    },480)}
+  },true);
+  document.addEventListener('pointermove',e=>{if(pending&&Math.hypot(e.clientX-pending.x,e.clientY-pending.y)>9)cancel()},true);
+  for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,cancel,true);
+  window.addEventListener('blur',cancel);
+  document.addEventListener('contextmenu',e=>{const b=target(e);if(b){e.preventDefault();suppress=b;edit(b)}});
+  document.addEventListener('keydown',e=>{const b=target(e);if(b&&e.altKey&&e.key==='Enter'){e.preventDefault();edit(b)}});
+  document.addEventListener('click',e=>{
+    // Touch release can target the dialog backdrop or a swatch under the original finger.
+    if(suppress&&e.detail){e.preventDefault();e.stopImmediatePropagation()}
+    suppress=null
+  },true)
+}
+colourGestures();
+function organizerRows(){
   const prefs=cfg().organizer||{}, labels=new Map(),add=n=>{
     const clean=String(n||'').replace(/[^a-zA-Z0-9 -]/g,'').trim(),key=slug(clean);
     if(key&&!(key in Object.prototype)&&!labels.has(key))labels.set(key,clean)
@@ -2600,7 +2804,8 @@ function organizer(){
   const oldColors=Object.keys(get('calendar-colors')||{});
   oldColors.forEach(add);
   for(const opt of Object.values(prefs))add(opt.label);
-  for(const [id,d] of Object.entries(S.docs)){
+  for(const id of Object.keys(S.docs).sort()){
+    const d=S.docs[id];
     if(id.startsWith('s-')||id.startsWith('activity-'))add(d.cat||d.category);
     if(id.startsWith('d-'))for(const item of d.plan||[])add(item.cat)
   }
@@ -2615,27 +2820,36 @@ function organizer(){
   for(const key of active)if(!labels.has(key))add(key);
   const options=[...labels].map(([key,name])=>{
     const pref=prefs[key]||{};
-    return {key,name:pref.label||name,parent:pref.parent||'',archived:pref.archived??!active.has(key),color:categoryHue(name)}
+    return {key,name:pref.label||name,parent:pref.parent||'',archived:pref.archived??!active.has(key)}
   });
   for(const o of options)if(o.parent&&options.find(x=>x.key===o.parent)?.archived)o.hiddenByParent=true;
   return options;
 }
+function organizer(){
+  const colours=subjectColours();
+  return organizerRows().map(o=>({...o,color:colours.get(o.key)||categoryHue(o.name)}))
+}
 function storeCategory(key,patch){
   const c={...get('cfg')},organizer={...c.organizer};
   organizer[key]={...organizer[key],...patch};c.organizer=organizer;
-  save('cfg',c)
+  // Adding a subject should never shift the colours of older, archived subjects.
+  if(patch.label&&!subjectColours().has(key)){
+    const saved={...get(colourKey)};
+    for(const [k,hue] of subjectColours())saved['hue-'+k]=hue;
+    saveMany({cfg:c,[colourKey]:saved})
+  }else save('cfg',c)
 }
 function groupManager(){
   const opts=organizer(),parents=opts.filter(x=>!x.parent&&!x.archived);
   function line(o){
     const choices=parents.filter(x=>x.key!==o.key);
     const isParent=opts.some(x=>x.parent===o.key);
-    return `<div class="groupChoice"><span><i class="dot" style="background:${o.color}"></i> ${esc(o.name)}</span>
+    return `<div class="groupChoice"><button type="button" class="hueEdit" data-colour="${o.key}" aria-label="Change colour for ${esc(o.name)}"><i style="background:${o.color}"></i>${esc(o.name)}</button>
       ${isParent?'<small>Category</small>':`<select aria-label="Parent category for ${esc(o.name)}" data-parent="${o.key}"><option value="">Category</option>${choices.map(x=>`<option value="${x.key}" ${o.parent===x.key?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`}
       <button class="btn ghost" data-archive="${o.key}">${o.archived?'Restore':'Archive'}</button></div>`
   }
   return `<section class="card"><details id="org" ${S.orgOpen?'open':''}><summary>Categories & subjects</summary>
-  <p class="mut sm">Group subjects under a category. Restore older subjects to use them in Calendar. Your existing Focus shortcuts stay available until you archive them manually.</p>
+  <p class="mut sm">Tap a colour to edit it. Group subjects under a category. Restore older subjects to use them in Calendar. Your existing Focus shortcuts stay available until you archive them manually.</p>
   ${parents.map(x=>line(x)+opts.filter(o=>o.parent===x.key&&!o.archived).map(o=>'<div class="subject">'+line(o)+'</div>').join('')).join('')}
   <form id="addSubject" class="row"><input name="name" aria-label="New subject or category" required maxlength="32" pattern="[a-zA-Z0-9 ]+" placeholder="Name"><select name="parent" aria-label="Parent"><option value="">New category</option>${parents.map(x=>`<option value="${x.key}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Add</button></form>
   <details id="archived" ${S.archiveOpen?'open':''}><summary>Archived</summary>${opts.filter(o=>o.archived||o.hiddenByParent).map(o=>o.hiddenByParent?`<p>${esc(o.name)} · Restore its parent first</p>`:line(o)).join('')||'<p class="mut">No archived categories.</p>'}</details></details></section>`
@@ -2721,11 +2935,15 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',e=>{
   const parent=e.target.dataset.parent;
-  if(parent)storeCategory(parent,{parent:e.target.value,archived:false,label:organizer().find(o=>o.key===parent).name});
+  if(parent){
+    const row=organizer().find(o=>o.key===parent);
+    if(row)storeCategory(parent,{parent:e.target.value,label:row.name,archived:row.archived})
+  }
   if(e.target.id==='calFirst')save('cfg',{...get('cfg'),firstView:e.target.value});
   if(e.target.id==='defaultFocus'&&e.target.checkValidity()&&+e.target.value>0){S.tgt=+e.target.value;save('cfg',{...get('cfg'),lastTgt:S.tgt})}
 });
 function handleExtra(t,d){
+  if(d.colour){openColour(d.colour);return true}
   if(d.look){setLook(d.look);render();return true}
   if(d.schedule){scheduleLater(d.schedule);return true}
   if(d.archive){

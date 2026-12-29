@@ -599,12 +599,9 @@ dialog .seg button{padding-inline:7px}
 .meter i{display:block;background:var(--green);height:100%;border-radius:5px}
 .mix{padding-top:18px}.ring{display:grid;place-items:center;width:157px;aspect-ratio:1;border-radius:50%;margin:0 auto 15px}
 .ring b{border-radius:50%;width:75%;aspect-ratio:1;display:grid;place-items:center;background:var(--bg);font-size:18px;letter-spacing:-.5px}
-.mix summary,.reportSession{display:flex;align-items:center;justify-content:space-between;font-size:15px;width:100%;gap:8px;text-align:left;color:var(--ink);padding:13px 0;border-bottom:1px solid var(--line)}
-.mix summary span,.reportSession span{overflow-wrap:anywhere;min-width:0}
-.mix summary i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
-.mix summary b,.reportSession b{margin-left:auto;font-weight:540;white-space:nowrap}
-.mix summary:after{content:"›";color:var(--muted)}
-.mix details[open] summary:after{transform:rotate(90deg)}
+.reportSession{display:flex;align-items:center;justify-content:space-between;font-size:15px;width:100%;gap:8px;text-align:left;color:var(--ink);padding:13px 0;border-bottom:1px solid var(--line)}
+.reportSession span{overflow-wrap:anywhere;min-width:0}
+.reportSession b{margin-left:auto;font-weight:540;white-space:nowrap}
 .reportSession small{display:block;margin-top:4px}
 .heat{display:grid;gap:4px;margin:18px 0;align-items:center;grid-template-columns:repeat(12,minmax(0,1fr))}
 .heatCell{aspect-ratio:1;border-radius:4px;width:100%;background:color-mix(in srgb,var(--blue) var(--intensity),var(--wash))}
@@ -634,6 +631,39 @@ dialog .seg button{padding-inline:7px}
  .drawer aside .foot{padding-bottom:20px}
  .reports .nav button:not(.icon){font-size:14px}
 }
+.reports .bars button>div{isolation:isolate}
+.reports .bars button>div>i{display:flex;flex-direction:column-reverse;overflow:hidden;background:none;opacity:.82}
+.reports .bars button.picked>div>i{opacity:1}
+.reports .bars button>div>i span{display:block;width:100%;flex-shrink:0}
+.reports .bars button>div>em{box-shadow:0 0 0 1px var(--bg);z-index:1}
+.reports .bars button.picked>div{background:color-mix(in srgb,var(--ink) 13%,var(--bg));box-shadow:0 0 0 1px var(--soft)}
+.reports .bars .picked small{color:var(--ink)}
+.reports .bars,.reports .bars button{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+.reports .legend{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.reports .legend span{color:var(--soft)}
+.reports .legend span:last-child{white-space:nowrap}
+.reports .barDetail{flex-basis:100%;display:flex;gap:6px 16px;flex-wrap:wrap;min-height:20px;align-items:center}
+.reports .barDetail span{overflow-wrap:anywhere;line-height:1.55}
+.reports .barDetail b{color:var(--ink);font-weight:550;white-space:nowrap}
+.reports .barDetail i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.reports .focusMode{display:flex;margin-top:14px}
+.reports .focusMode button{flex:1;padding:8px 5px}
+.sliceRow,.sliceRow>div,.sliceRow summary,.sliceChild{display:flex;align-items:center;min-width:0;gap:6px}
+.sliceRow{border-bottom:1px solid var(--line);margin-left:-10px;align-items:flex-start;padding:4px 0}
+.sliceRow>div,.sliceRow>details{flex:1;min-width:0}
+.sliceRow>div,.sliceRow summary{min-height:46px;line-height:1.3}
+.reports .sliceRow summary{padding:0;color:var(--ink)}
+.sliceRow summary:after{content:'›';font-size:20px;color:var(--muted)}
+.sliceRow details[open] summary:after{transform:rotate(90deg)}
+.sliceRow span{flex:1;overflow-wrap:anywhere}
+.sliceRow b{font-size:14px;font-weight:550;white-space:nowrap}
+.sliceRow small{display:block;margin:3px 0;color:var(--soft);font-size:12px}
+.sliceChild{font-size:13px;color:var(--soft);margin-left:-10px}
+.sliceChild b{font-size:13px}
+.colourDot{display:grid;place-items:center;flex:none;width:44px;height:46px;padding:0;border-radius:12px}
+.colourDot:hover{background:var(--wash)}
+.colourDot i{display:block;width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent)}
+@media(max-width:760px){.reports .focusMode button{min-height:42px}.sliceRow b{font-size:13px}}
 </style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
@@ -683,14 +713,22 @@ function ensureDates(list){
 }
 function refresh(jump){
  const next=host.read(),changed=!equal(next,baseline),themeChanged=host.dark()!==db.dark;
- const reload=changed&&(!equal(next.items,baseline.items)||!equal(next.sessions,baseline.sessions)||!equal(next.calendars,baseline.calendars)||!equal(next.groups,baseline.groups)||next.firstView!==baseline.firstView||next.template!==baseline.template);
+ const structure=rows=>rows.map(({color,...rest})=>rest);
+ const reload=changed&&(!equal(next.items,baseline.items)||!equal(next.sessions,baseline.sessions)||!equal(structure(next.groups),structure(baseline.groups))||!equal(Object.keys(next.calendars),Object.keys(baseline.calendars))||next.firstView!==baseline.firstView||next.template!==baseline.template);
  db.dark=host.dark();
  if(changed){
    if(reload){
      const hidden=groups.filter(c=>!filters.has(c));
      if(small()&&next.firstView!==baseline.firstView){calendarMode=next.firstView;if(cv())view=calendarMode}db.mine=structuredClone(next);loadCalendars();hidden.forEach(c=>filters.delete(c));undoFn=null;
      if(modal.open&&!$('live')){modal.close();notify('Schedule updated in Daily. Reopen to edit.')}
-   }else{data().run=structuredClone(next.run);data().notes=structuredClone(next.notes)}
+   }else{
+     data().run=structuredClone(next.run);data().notes=structuredClone(next.notes);
+     if(!equal(next.calendars,baseline.calendars)){
+       // A synced colour change must leave edits, filters and Undo history intact.
+       data().calendars=structuredClone(next.calendars);data().groups=structuredClone(next.groups);
+       loadColours()
+     }
+   }
    if(!equal(next.run,baseline.run)){silence();quietUntil=0;if(modal.open&&$('live')){if(active())focusDialog();else modal.close()}}
    baseline=next;db.rev++
  }
@@ -881,7 +919,7 @@ function patterns(report){
  for(const s of sessions){
    const key=dateOf(s.start)+'|'+s.task;
    if(s.task)minutes.set(key,(minutes.get(key)||0)+s.ms);
-   const name=s.cat||'Other',info=subjectInfo(name);
+   const name=focusName(s.cat),info=subjectInfo(name);
    if(!split.has(name))split.set(name,{name,...info,ms:0});
    split.get(name).ms+=s.ms;
    let remaining=s.ms;
@@ -920,21 +958,44 @@ function patterns(report){
    starts:{medianDelayMinutes:median,recorded:delays.length,onTime:delays.filter(n=>n<=0).length,unknown:records.filter(r=>r.plannedStart&&!r.recordedStart).length},
    estimates,recovery:{missed,recovered},definitions:'Focus credited to session start date. Hour matrix starts Monday at midnight in 2-hour local bins, excluding pauses. Estimates compare completed tasks with explicit lengths to linked focus that day. Recovery counts Study focus after missing the first scheduled Study start by over 10 min. Untimed completions excluded from recovery.'}
 }
-function breakdown(parts,total){
- if(!total)return '<p class="fine">Finish a focus session to see the breakdown.</p>';
- const groups=new Map();
+let focusMode='Subjects';
+function hueOf(name){
+ return C[name]?.[0]||data().groups.find(g=>g.key===slug(name))?.color||'#428bfa'
+}
+function focusName(name){
+ const o=data().groups.find(g=>g.key===slug(name||''));
+ return o?.name||name||'Other'
+}
+function colourDot(name){
+ return btn('editColour','colourDot','<i style="background:'+hueOf(name)+'"></i>',name,'Change colour for '+name)
+}
+function focusSlices(parts){
+ const buckets=new Map();
  for(const x of parts){
-   if(!groups.has(x.parent))groups.set(x.parent,{name:x.parent,ms:0,parts:[]});
-   const g=groups.get(x.parent);g.ms+=x.ms;g.parts.push(x)
+   if(!(x.ms>0))continue;
+   const name=focusName(focusMode==='Subjects'?x.name:x.parent);
+   const bucket=buckets.get(name)||{name,ms:0,parts:[],colour:hueOf(name)};
+   bucket.ms+=x.ms;bucket.parts.push(x);buckets.set(name,bucket)
  }
- let angle=0;
- const sorted=[...groups.values()].sort((a,b)=>b.ms-a.ms);
- const colors=sorted.map(g=>{const start=angle;angle+=g.ms/total*360;return (C[g.name]?.[0]||'#008fa8')+' '+start+'deg '+angle+'deg'});
- const rows=sorted.map(g=>{
-   const info=`<span><i style="background:${C[g.name]?.[0]||'#008fa8'}"></i>${esc(g.name)}</span><b>${focusTime(g.ms)} · ${pct(g.ms,total)}</b>`;
-   return `<details><summary>${info}</summary>${g.parts.map(x=>`<div class="between fine"><span>${esc(x.name)}${x.archived?' · archived':''}</span>${focusTime(x.ms)}</div>`).join('')}</details>`
- }).join('');
- return `<div class="mix"><div class="ring" style="background:conic-gradient(${colors.join(',')})"><b>${focusTime(total)}</b></div><div>${rows}</div></div>`
+ return [...buckets.values()].sort((a,b)=>b.ms-a.ms||a.name.localeCompare(b.name))
+}
+function breakdown(slices,total){
+ if(!total)return '<p class="fine">Finish a focus session to see the breakdown.</p>';
+ let sum=0;
+ const colors=slices.map(g=>{
+   const start=sum;sum+=g.ms;
+   return g.colour+' '+start/total*100+'% '+sum/total*100+'%'
+ });
+ const row=g=>{
+   const info=subjectInfo(g.name);
+   const sub=info.archived?'Archived':info.parent!==g.name?esc(info.parent):'';
+   const label=`<span>${esc(g.name)}${sub?'<small>'+sub+'</small>':''}</span><b>${focusTime(g.ms)} · ${pct(g.ms,total)}</b>`;
+   const split=focusMode==='Categories'&&g.parts.some(x=>focusName(x.name)!==g.name);
+   const children=split?g.parts.map(x=>`<div class="sliceChild">${colourDot(x.name)}<span>${esc(x.name)}${x.archived?' · archived':''}</span><b>${focusTime(x.ms)}</b></div>`).join(''):'';
+   return `<div class="sliceRow">${colourDot(g.name)}${split?'<details><summary>'+label+'</summary>'+children+'</details>':'<div>'+label+'</div>'}</div>`
+ };
+ return `<div class="mix"><div class="ring" style="background:conic-gradient(${colors.join(',')})"><b>${focusTime(total)}</b></div>
+ <div>${slices.map(row).join('')}</div></div>`
 }
 function heatMaps(a,z,p){
  const end=z>today?today:z,start=add(monday(end),-77);
@@ -956,16 +1017,35 @@ function heatMaps(a,z,p){
  <div class="heat hoursMap">${matrix}<i></i>${Array.from({length:12},(_,i)=>'<small>'+(i%2?'':pad(i*2))+'</small>').join('')}</div><p class="fine">Two-hour intervals · stronger colors show more time</p></section></div>`
 }
 function summarize(o){
- return `<strong>${o.label}</strong><span>${o.date>today?'Planned '+duration(o.plan):focusTime(o.ms)+' focused · '+duration(o.plan)+' planned · '+o.done+'/'+o.n+' done'}</span>`
+ const detail=o.segments.map(x=>`<span><i style="background:${x.colour}"></i>${esc(x.name)} <b>${focusTime(x.ms)}</b></span>`).join('');
+ return `<strong>${o.label}</strong><span>${o.date>today?'Planned '+duration(o.plan):focusTime(o.ms)+' focused · '+duration(o.plan)+' planned · '+o.done+'/'+o.n+' done'}</span>
+ <div class="barDetail">${detail}</div>`
 }
-function groupChart(daily){
- const bins=new Map(),byMonth=daily.length>62,byWeek=!byMonth&&daily.length>31;
+function groupChart(report,slices){
+ const {daily,sessions}=report,bins=new Map(),byMonth=daily.length>62,byWeek=!byMonth&&daily.length>31;
+ const bin=d=>byMonth?first(d):byWeek?monday(d):d;
  for(const d of daily){
-   const k=byMonth?first(d.date):byWeek?monday(d.date):d.date;
-   if(!bins.has(k))bins.set(k,{date:d.date,label:byMonth?fmt(k,{month:'short',year:'numeric'}):short(d.date),ms:0,plan:0,n:0,done:0});
+   const k=bin(d.date);
+   if(!bins.has(k))bins.set(k,{date:d.date,label:byMonth?fmt(k,{month:'short',year:'numeric'}):short(d.date),ms:0,plan:0,n:0,done:0,byName:new Map()});
    const b=bins.get(k);for(const n of ['ms','plan','n','done'])b[n]+=d[n];b.last=d.date
  }
+ for(const s of sessions){
+   const b=bins.get(bin(dateOf(s.start)));
+   const name=focusName(focusMode==='Subjects'?s.cat:subjectInfo(s.cat).parent);
+   b.byName.set(name,(b.byName.get(name)||0)+s.ms)
+ }
+ // Use one series order for the entire period, including months and partial weeks.
+ for(const b of bins.values()){
+   b.segments=slices.filter(x=>b.byName.get(x.name)>0).map(x=>({name:x.name,colour:x.colour,ms:b.byName.get(x.name)}))
+ }
  return [...bins.values()]
+}
+function stackBar(o,label,ceiling,current){
+ const segments=o.segments.map(s=>`<span style="height:${100*s.ms/o.ms}%;background:${s.colour}"></span>`).join('');
+ const values=o.segments.map(s=>s.name+' '+focusTime(s.ms)).join(', ');
+ const description=o.label+' · '+focusTime(o.ms)+' focused · '+duration(o.plan)+' planned'+(values?' · '+values:'');
+ const body=`<div><i style="height:${100*o.ms/60000/ceiling}%">${segments}</i>${o.plan?'<em style="bottom:'+100*o.plan/ceiling+'%"></em>':''}</div><small>${label}</small>`;
+ return btn('scrub',o===current?'picked':'',body,o.date,'','aria-label="'+esc(description)+'" aria-pressed="'+(o===current)+'"')
 }
 function factsFor(o){
  return o.date===o.last?dayFacts(o.date):'<div class="between"><b>'+short(o.date)+' – '+short(o.last)+'</b>'+btn('day','text','Open first day',o.date)+'</div>'
@@ -976,14 +1056,15 @@ function insights(){
  const prevEnd=add(a,-1),prevStart=period==='Month'||period==='Year'?month(a,period==='Year'?-12:-1):add(a,-1-diff(z,a));
  const until=add(prevStart,diff(end,a)),prev=stats(prevStart,z===end||until>prevEnd?prevEnd:until).total;
  const delta=t.ms-prev.ms;
- chartRows=groupChart(end===z?report.daily:stats(a,z).daily);
+ const slices=focusSlices(p.focusBySubject);
+ chartRows=groupChart(end===z?report:stats(a,z),slices);
  const current=chartRows.find(r=>r.date===chartDay)||chartRows.find(r=>r.date<=today&&r.last>=today)||chartRows.at(-1);
  chartDay=current.date;
  const ceiling=Math.max(60,...chartRows.map(o=>Math.max(o.ms/60000,o.plan)));
  const dailyMonths=diff(z,a)>=62;
  const bars=chartRows.map((o,i)=>{
    const label=period==='Week'?weekdays[i]:dailyMonths&&i%Math.ceil(chartRows.length/12)===0?fmt(o.date,{month:'short'}).slice(0,small()?1:3):!dailyMonths&&i%Math.ceil(chartRows.length/7)===0?num(o.date):'';
-   return btn('scrub',o===current?'picked':'',`<div><i style="height:${100*o.ms/60000/ceiling}%"></i>${o.plan?'<em style="bottom:'+100*o.plan/ceiling+'%"></em>':''}</div><small>${label}</small>`,o.date,o.label+' · '+focusTime(o.ms)+' focused')
+   return stackBar(o,label,ceiling,current)
  }).join('');
  const line=(k,v)=>'<div class="between"><span>'+k+'</span><b>'+v+'</b></div>';
  const actual=est.reduce((n,r)=>n+r.focused,0),planned=est.reduce((n,r)=>n+r.planned,0);
@@ -995,7 +1076,7 @@ function insights(){
  <div class="fine">Focused${end<z?' through '+short(end):a>today?' · future plan':''}</div>
  <h2>${focusTime(t.ms)}</h2>
  <p class="fine">${a>today?'No execution yet':!prev.ms?'No recorded focus in the previous period':(delta===0?'Same as last period':focusTime(Math.abs(delta))+(delta>0?' more':' less')+' than the previous period')}</p>
- <div class="legend"><span>● Focus</span> &nbsp; ━ Planned</div>
+ <div class="legend"><span>Focus by ${focusMode==='Subjects'?'subject':'category'}</span><span>━ Planned</span></div>
  <div id="chart" class="bars">${bars}</div><div id="summary" aria-live="polite">${summarize(current)}</div>
  <details><summary>Day breakdown</summary><div id="dayFacts">${factsFor(current)}</div></details></section>
  <div class="reportGrid"><section><h3>Plan & execution</h3>
@@ -1003,7 +1084,7 @@ function insights(){
  <div class="meter"><i style="width:${t.n?t.done/t.n*100:0}%"></i></div>
  <div class="statsRows">${line('Started',ratio(t.begun,t.n))+line('Important completed',ratio(t.importantDone,t.important))+line('Moved to another day',t.moved)+line('Completed later',t.late)+line('Planned time',duration(t.plan))}</div>
  <p class="fine">One count per planned task per day, including moves. Events stay separate. Only explicit durations contribute to planned time.</p></section>
- <section><h3>Where time went</h3>${breakdown(p.focusBySubject,t.ms)}</section></div>
+ <section><h3>Where time went</h3>${segment("focusMode",["Subjects","Categories"],focusMode)}${breakdown(slices,t.ms)}</section></div>
  ${heatMaps(a,z,p)}
  <section><h3>Starting & finishing</h3><div class="statsRows">
  ${line('Median start',delay==null?'Unknown':delay===0?'On time':Math.abs(delay)+' min '+(delay>0?'late':'early'))}
@@ -1023,7 +1104,9 @@ function selectChart(id){
  if(chartDay===id)return;
  const o=chartRows.find(x=>x.date===id);if(!o)return;
  chartDay=id;$('dayFacts').innerHTML=factsFor(o);
- for(let el of $('chart').children)el.classList.toggle('picked',el.dataset.id===id);
+ for(const el of $('chart').children){
+   const active=el.dataset.id===id;el.classList.toggle('picked',active);el.setAttribute('aria-pressed',String(active))
+ }
  $('summary').innerHTML=summarize(o)
 }
 const durations=['Today','Tomorrow','This week','Next week','Last 7 days','Last 30 days','Custom'];
@@ -1273,13 +1356,16 @@ function settings(){
 let revealTime=null,weekStart=null,calendarMode='Week',zoom=+db.zoom||70,density=db.density||(small()?'Stacked':'Details'),undoStack=[],redoStack=[],pending=null;
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),diff=(a,b)=>Math.round((local(a)-local(b))/86400000);
 const palette=['#ff3b30','#ff9500','#2cb964','#00a6b8','#007aff','#8956dd','#ee4988','#7f858c'];
-const customColor=h=>[h,'color-mix(in srgb,'+h+' 15%,var(--bg))','color-mix(in srgb,'+h+' 68%,#111)'];
+const customColor=h=>[h,'color-mix(in srgb,'+h+' 15%,var(--bg))','color-mix(in srgb,'+h+' 46%,#111)'];
 const paint=x=>x.tint?'--c:'+x.tint+';--tint:'+customColor(x.tint)[1]+';--fg:'+customColor(x.tint)[2]:color(x.cat);
-function loadCalendars(){
+function loadColours(){
  for(const k of Object.keys(C))delete C[k];Object.assign(C,defaults);
  for(const [k,h] of Object.entries(data().calendars||{}))C[k]=customColor(h);
+ for(const o of data().groups)C[o.name]=customColor(o.color);
+}
+function loadCalendars(){
+ loadColours();
  const activeGroups=data().groups.filter(o=>!o.archived&&!o.hiddenByParent);
- for(const o of data().groups)if(!C[o.name])C[o.name]=customColor(o.color);
  groups.splice(0,groups.length,...activeGroups.map(o=>o.name));filters=new Set(Object.keys(C));
  undoStack=[];redoStack=[]
 }
@@ -1829,6 +1915,8 @@ document.addEventListener('click',e=>{
  case 'note':note();return;
  case 'saveNote':commit('reflection.saved',()=>{data().notes[day]=$('reflection').value},{msg:'Reflection saved'});return;
  case 'periodRange':setPeriod(id);return;
+ case 'editColour':host.openColour(id);return;
+ case 'focusMode':focusMode=id;break;
  case 'mapMode':mapMode=id;break;
  case 'statsToday':anchor=today;if(period==='Custom')period='Week';chartDay=null;break;
 
