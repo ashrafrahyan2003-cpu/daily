@@ -1,90 +1,30 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@drawable/bg_widget"
-    android:padding="16dp">
-
-    <TextView
-        android:id="@+id/kicker"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="FOCUSING · STUDY"
-        android:textColor="@color/w_red"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.08"
-        android:singleLine="true"
-        android:ellipsize="end" />
-
-    <TextView
-        android:id="@+id/title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Linear Algebra"
-        android:textColor="@color/w_ink2"
-        android:textSize="14sp"
-        android:maxLines="1"
-        android:ellipsize="end" />
-
-    <Chronometer
-        android:id="@+id/clock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:textColor="@color/w_ink"
-        android:textSize="34sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/sub"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="target 90 min"
-        android:textColor="@color/w_ink2"
-        android:textSize="13sp"
-        android:singleLine="true" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/btn_pause"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/bg_btn_primary"
-            android:gravity="center"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="❚❚ Pause"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btn_finish"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_btn_secondary"
-            android:gravity="center"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="✓ Finish"
-            android:textColor="@color/w_ink"
-            android:textSize="14sp" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:background="@drawable/bg_widget" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="vertical" android:layout_weight="1" android:gravity="center_vertical">
+        <TextView android:id="@+id/kicker" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="@color/w_red" android:includeFontPadding="false"
+            android:text="@string/kicker" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <Chronometer android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textSize="30sp" android:textColor="@color/w_ink" />
+            <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="13sp" android:textColor="@color/w_ink2" android:includeFontPadding="false"
+                android:text="@string/sub" android:maxLines="1" android:ellipsize="end" android:layout_marginStart="10dp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="15sp" android:textColor="@color/w_ink" android:includeFontPadding="false"
+            android:text="@string/title" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/btn_pause" android:layout_width="0dp" android:layout_height="44dp"
+            android:textSize="15sp" android:textColor="@color/w_action" android:includeFontPadding="false"
+            android:text="@string/btn_pause" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_primary"/>
+        <TextView android:id="@+id/btn_finish" android:layout_width="0dp" android:layout_height="44dp"
+            android:textSize="15sp" android:textColor="@color/w_ink" android:includeFontPadding="false"
+            android:text="@string/btn_finish" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_secondary" android:layout_marginStart="8dp"/>
     </LinearLayout>
 </LinearLayout>

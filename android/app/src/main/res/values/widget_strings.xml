@@ -1,0 +1,18 @@
+<resources>
+    <string name="weekday">TUE</string>
+    <string name="daynum">29</string>
+    <string name="title">Linear Algebra</string>
+    <string name="when">10:00 AM – 11:30 AM</string>
+    <string name="step">Open lecture 7</string>
+    <string name="btn_start">Start focus</string>
+    <string name="btn_done">Done</string>
+    <string name="kicker">FOCUS</string>
+    <string name="sub">25 min</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_finish">Finish</string>
+    <string name="month">December</string>
+    <string name="add">＋</string>
+    <string name="empty">No events today</string>
+    <string name="time">10:00 AM – 11:30 AM</string>
+    <string name="add_task">Add task</string>
+</resources>

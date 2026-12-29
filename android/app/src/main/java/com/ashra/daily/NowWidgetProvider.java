@@ -6,134 +6,96 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
-
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/**
- * The "Now" widget (4x2): the current or next block from today's plan, or the
- * live focus timer once a session is running. Apple Calendar widget styling:
- * red weekday kicker, large title, tinted category line, pill buttons.
- */
 public class NowWidgetProvider extends AppWidgetProvider {
-
     public static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        int[] ids = m.getAppWidgetIds(new ComponentName(c, NowWidgetProvider.class));
-        for (int id : ids) m.updateAppWidget(id, build(c));
+        for (int id : m.getAppWidgetIds(new ComponentName(c, NowWidgetProvider.class))) update(c, m, id);
     }
-
-    @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
-        for (int id : ids) m.updateAppWidget(id, build(c));
+    private static void update(Context c, AppWidgetManager m, int id) {
+        int height = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160);
+        boolean compact = height < 156 || c.getResources().getConfiguration().fontScale > 1.15f;
+        TimerState t = TimerStore.load(c);
+        m.updateAppWidget(id, t == null ? blockView(c, compact) : timerView(c, t, compact));
     }
-
-    @Override
-    public void onEnabled(Context c) {
+    @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        for (int id : ids) update(c, m, id);
         MidnightRefresh.schedule(c);
     }
-
-    static RemoteViews build(Context c) {
-        TimerState t = TimerStore.load(c);
-        return t != null ? timerView(c, t) : blockView(c);
+    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) {
+        update(c, m, id);
     }
+    @Override public void onDisabled(Context c) { MidnightRefresh.schedule(c); }
 
-    static PendingIntent openPi(Context c, String tab, int req) {
-        Intent i = new Intent(c, MainActivity.class);
-        if (tab != null) i.putExtra("tab", tab);
+    static PendingIntent open(Context c, String tab, String item, int req) {
+        Intent i = new Intent(c, MainActivity.class).putExtra("tab", tab)
+                .putExtra("epoch", WidgetStore.epoch(c)).putExtra("item", item);
         return PendingIntent.getActivity(c, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static PendingIntent timerPi(Context c, String act, int req) {
-        Intent i = new Intent(c, ActionReceiver.class).setAction("com.ashra.daily.TIMER_ACTION").putExtra("act", act);
+    private static PendingIntent timerPi(Context c, String act, int req, long first) {
+        Intent i = new Intent(c, ActionReceiver.class).putExtra("act", act)
+                .setData(Uri.parse("daily:timer/" + first + "/" + act)).putExtra("first", first);
         return PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static PendingIntent widgetPi(Context c, String act, int req) {
-        Intent i = new Intent(c, WidgetActionReceiver.class).setAction("com.ashra.daily.WIDGET_ACTION").putExtra("act", act);
+    private static PendingIntent widgetPi(Context c, String act, int req) {
+        String epoch = WidgetStore.epoch(c);
+        Intent i = new Intent(c, WidgetActionReceiver.class).putExtra("act", act)
+                .putExtra("epoch", epoch).setData(Uri.parse("daily:widget/" + epoch + "/" + Uri.encode(act)));
         return PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private static RemoteViews timerView(Context c, TimerState t) {
+    private static RemoteViews timerView(Context c, TimerState t, boolean compact) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_now_timer);
-        long now = System.currentTimeMillis();
-        long elapsed = t.elapsed(now);
-        WidgetData d = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now));
-        String cat = displayCat(t.cat);
-        int color = d == null ? 0xFFFF453A : d.colorFor(WidgetData.slug(t.cat));
-        v.setTextColor(R.id.kicker, color);
-        v.setTextViewText(R.id.kicker,
-                (t.paused ? "PAUSED" : "FOCUSING") + (cat.isEmpty() ? "" : " · " + cat.toUpperCase(Locale.ROOT)));
-        v.setTextViewText(R.id.title, t.title.isEmpty() ? (cat.isEmpty() ? "Focus" : cat) : t.title);
+        long elapsed = t.elapsed(System.currentTimeMillis());
+        String cat = t.cat.replace('-', ' ').toUpperCase(Locale.ROOT);
+        v.setTextViewText(R.id.kicker, (t.paused ? "PAUSED" : "FOCUS") + (cat.isEmpty() ? "" : "  ·  " + cat));
+        v.setViewVisibility(R.id.kicker, compact ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.title, t.title.isEmpty() || "null".equals(t.title) ? "Focus" : t.title);
         v.setChronometer(R.id.clock, SystemClock.elapsedRealtime() - elapsed, null, !t.paused);
-        boolean over = elapsed > t.targetMs();
-        v.setTextViewText(R.id.sub, (over ? "Over target · " : "") + "target " + t.tgt + " min");
-        v.setTextViewText(R.id.btn_pause, t.paused ? "▶ Resume" : "❚❚ Pause");
-        v.setOnClickPendingIntent(R.id.btn_pause, timerPi(c, t.paused ? "resume" : "pause", 20));
-        v.setOnClickPendingIntent(R.id.btn_finish, timerPi(c, "finish", 21));
-        v.setOnClickPendingIntent(R.id.root, openPi(c, "focus", 22));
+        v.setTextViewText(R.id.sub, (elapsed >= t.targetMs() ? "Over " : "of ") + t.tgt + " min");
+        v.setTextViewText(R.id.btn_pause, t.paused ? "Resume" : "Pause");
+        v.setOnClickPendingIntent(R.id.btn_pause, timerPi(c, t.paused ? "resume" : "pause", 20, t.first));
+        v.setOnClickPendingIntent(R.id.btn_finish, timerPi(c, "finish", 21, t.first));
+        v.setOnClickPendingIntent(R.id.root, open(c, "focus", null, 22));
         return v;
     }
 
-    private static RemoteViews blockView(Context c) {
+    private static RemoteViews blockView(Context c, boolean compact) {
         long now = System.currentTimeMillis();
-        String day = WidgetData.dayKey(now);
-        WidgetData d = WidgetData.parse(WidgetStore.load(c), day);
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_now);
-        String weekday = new SimpleDateFormat("EEEE", Locale.getDefault()).format(new Date(now));
-        v.setTextViewText(R.id.weekday, weekday.toUpperCase(Locale.ROOT));
+        WidgetData d = WidgetData.parse(WidgetStore.load(c), WidgetData.dayKey(now));
         WidgetData.Block b = d == null ? null : d.next(now);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_now);
+        Date date = new Date(now);
+        v.setTextViewText(R.id.weekday, new SimpleDateFormat("EEE", Locale.getDefault()).format(date).toUpperCase(Locale.getDefault()));
+        v.setTextViewText(R.id.daynum, new SimpleDateFormat("d", Locale.getDefault()).format(date));
+        v.setViewVisibility(R.id.tint, b == null ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.btn_done, b == null || b.fixed ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.step, b == null || compact || b.step.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setOnClickPendingIntent(R.id.root, open(c, b == null ? "calendar" : "item", b == null ? null : b.id, 28));
         if (b == null) {
-            v.setTextViewText(R.id.kicker, "");
-            v.setTextViewText(R.id.title, d == null ? "Open Daily to sync your plan" : "Nothing left today");
-            v.setTextViewText(R.id.when, "");
-            v.setViewVisibility(R.id.step, View.GONE);
-            v.setViewVisibility(R.id.actions, View.GONE);
-            v.setViewVisibility(R.id.open, View.VISIBLE);
-            v.setOnClickPendingIntent(R.id.open, openPi(c, "calendar", 23));
-            v.setOnClickPendingIntent(R.id.root, openPi(c, null, 24));
+            v.setTextViewText(R.id.title, d == null ? "Open Daily to sync" : "No upcoming events");
+            v.setTextViewText(R.id.when, d == null ? "Your calendar" : "The rest of today is open");
+            v.setTextViewText(R.id.btn_start, d == null ? "Open Daily" : "Add task");
+            v.setOnClickPendingIntent(R.id.btn_start, open(c, d == null ? "today" : "add", null, 23));
             return v;
         }
-        v.setTextColor(R.id.kicker, WidgetData.parseColor(b.color));
-        String when = d.range(b);
-        v.setTextViewText(R.id.kicker,
-                (b.cat.isEmpty() ? "" : b.cat.toUpperCase(Locale.ROOT) + " · ") + when);
+        v.setInt(R.id.tint, "setBackgroundColor", WidgetData.parseColor(b.color));
         v.setTextViewText(R.id.title, b.title);
-        v.setTextViewText(R.id.when, d.whenLabel(b, now));
-        if (b.step.isEmpty()) {
-            v.setViewVisibility(R.id.step, View.GONE);
-        } else {
-            v.setViewVisibility(R.id.step, View.VISIBLE);
-            v.setTextViewText(R.id.step, b.step);
-        }
-        if (b.fixed) {
-            v.setViewVisibility(R.id.btn_done, View.GONE);
-            v.setTextViewText(R.id.btn_start, "Event details");
-            v.setOnClickPendingIntent(R.id.btn_start, openPi(c, "calendar", 25));
-        } else {
-            v.setViewVisibility(R.id.btn_done, View.VISIBLE);
-            v.setTextViewText(R.id.btn_start, "▶ Start focus");
-            v.setOnClickPendingIntent(R.id.btn_start, widgetPi(c, "start:" + b.id, 26));
-            v.setOnClickPendingIntent(R.id.btn_done, widgetPi(c, "done:" + b.id, 27));
-        }
-        v.setViewVisibility(R.id.open, View.GONE);
-        v.setOnClickPendingIntent(R.id.root, openPi(c, null, 28));
+        v.setTextViewText(R.id.when, d.range(b));
+        v.setTextViewText(R.id.step, b.step);
+        v.setTextViewText(R.id.btn_start, b.fixed ? "Event details" : "Start focus");
+        v.setOnClickPendingIntent(R.id.btn_start, b.fixed ? open(c, "item", b.id, 25) : widgetPi(c, "start:" + b.id, 26));
+        if (!b.fixed) v.setOnClickPendingIntent(R.id.btn_done, widgetPi(c, "done:" + b.id, 27));
         return v;
-    }
-
-    private static String displayCat(String slug) {
-        if (slug == null || slug.isEmpty()) return "";
-        String[] parts = slug.split("-");
-        StringBuilder sb = new StringBuilder();
-        for (String p : parts) {
-            if (p.isEmpty()) continue;
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
-        }
-        return sb.toString();
     }
 }

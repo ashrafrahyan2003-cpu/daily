@@ -11,14 +11,8 @@ import java.util.List;
 
 /** Feeds today's blocks into the Agenda widget's ListView. */
 public class AgendaWidgetService extends RemoteViewsService {
-    // SDK 36 renamed the factory hook; older devices still call the old name.
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext());
-    }
-
-    @SuppressWarnings("deprecation")
-    public RemoteViewsFactory onGetRemoteViewsFactory(Intent intent) {
         return new Factory(getApplicationContext());
     }
 
@@ -55,12 +49,10 @@ public class AgendaWidgetService extends RemoteViewsService {
             v.setInt(R.id.tint, "setBackgroundColor", WidgetData.parseColor(b.color));
             v.setTextViewText(R.id.time, data.range(b));
             v.setTextViewText(R.id.title, b.title);
-            int ink = c.getColor(R.color.w_ink);
-            int dim = c.getColor(R.color.w_ink2);
-            v.setTextColor(R.id.title, b.done ? dim : ink);
+            // Keep the theme-dependent text colour in XML so the launcher can re-inflate it.
             v.setInt(R.id.title, "setPaintFlags",
                     b.done ? (Paint.STRIKE_THRU_TEXT_FLAG | Paint.ANTI_ALIAS_FLAG) : Paint.ANTI_ALIAS_FLAG);
-            v.setOnClickFillInIntent(R.id.row, new Intent());
+            v.setOnClickFillInIntent(R.id.row, new Intent().putExtra("item", b.id));
             return v;
         }
 

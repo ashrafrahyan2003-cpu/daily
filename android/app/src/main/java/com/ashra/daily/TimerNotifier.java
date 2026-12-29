@@ -37,8 +37,10 @@ public class TimerNotifier {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private static PendingIntent actPi(Context c, String act, int req) {
-        Intent i = new Intent(c, ActionReceiver.class).setAction("com.ashra.daily.TIMER_ACTION").putExtra("act", act);
+    private static PendingIntent actPi(Context c, TimerState s, String act, int req) {
+        Intent i = new Intent(c, ActionReceiver.class).setAction("com.ashra.daily.TIMER_ACTION").putExtra("act", act)
+                .setData(android.net.Uri.parse("daily:notification/" + s.first + "/" + act))
+                .putExtra("first", s.first);
         return PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -62,9 +64,9 @@ public class TimerNotifier {
                     .setContentTitle("Focus target reached")
                     .setContentText("Stop to save the session, or keep going")
                     .setCategory(Notification.CATEGORY_ALARM)
-                    .addAction(new Notification.Action.Builder(null, "Stop", actPi(c, "finish", 3)).build())
-                    .addAction(new Notification.Action.Builder(null, "+5 min", actPi(c, "snooze5", 4)).build())
-                    .addAction(new Notification.Action.Builder(null, "+10 min", actPi(c, "snooze10", 5)).build());
+                    .addAction(new Notification.Action.Builder(null, "Stop", actPi(c, s, "finish", 3)).build())
+                    .addAction(new Notification.Action.Builder(null, "+5 min", actPi(c, s, "snooze5", 4)).build())
+                    .addAction(new Notification.Action.Builder(null, "+10 min", actPi(c, s, "snooze10", 5)).build());
             if (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()) {
                 b.setFullScreenIntent(openPi(c), true);
             }
@@ -74,8 +76,8 @@ public class TimerNotifier {
                     .setContentText(mmss(s.remaining(now)) + " left of " + s.tgt + " min")
                     .setShowWhen(false)
                     .setCategory(Notification.CATEGORY_PROGRESS)
-                    .addAction(new Notification.Action.Builder(null, "Resume", actPi(c, "resume", 2)).build())
-                    .addAction(new Notification.Action.Builder(null, "Finish", actPi(c, "finish", 3)).build());
+                    .addAction(new Notification.Action.Builder(null, "Resume", actPi(c, s, "resume", 2)).build())
+                    .addAction(new Notification.Action.Builder(null, "Finish", actPi(c, s, "finish", 3)).build());
         } else if (s.endAt() > now) {
             b = new Notification.Builder(c, CH_TIMER)
                     .setContentTitle("Focus" + (s.cat.isEmpty() ? "" : " · " + s.cat))
@@ -85,8 +87,8 @@ public class TimerNotifier {
                     .setChronometerCountDown(true)
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_PROGRESS)
-                    .addAction(new Notification.Action.Builder(null, "Pause", actPi(c, "pause", 1)).build())
-                    .addAction(new Notification.Action.Builder(null, "Finish", actPi(c, "finish", 3)).build());
+                    .addAction(new Notification.Action.Builder(null, "Pause", actPi(c, s, "pause", 1)).build())
+                    .addAction(new Notification.Action.Builder(null, "Finish", actPi(c, s, "finish", 3)).build());
             if (Build.VERSION.SDK_INT >= 36) {
                 // Android 16 "Live Updates" promotion; not present in all compile SDKs, so call reflectively
                 try {
@@ -99,8 +101,8 @@ public class TimerNotifier {
                     .setContentText("Tap to finish, or extend")
                     .setShowWhen(false)
                     .setCategory(Notification.CATEGORY_PROGRESS)
-                    .addAction(new Notification.Action.Builder(null, "Stop", actPi(c, "finish", 3)).build())
-                    .addAction(new Notification.Action.Builder(null, "+5 min", actPi(c, "snooze5", 4)).build());
+                    .addAction(new Notification.Action.Builder(null, "Stop", actPi(c, s, "finish", 3)).build())
+                    .addAction(new Notification.Action.Builder(null, "+5 min", actPi(c, s, "snooze5", 4)).build());
         }
         b.setSmallIcon(R.drawable.ic_stat)
                 .setOngoing(true)

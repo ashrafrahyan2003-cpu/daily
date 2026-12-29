@@ -1,9 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Apple-style widget palette, dark: true black canvas, elevation does the work -->
     <color name="w_surface">#000000</color>
     <color name="w_ink">#FFFFFF</color>
-    <color name="w_ink2">#99EBEBF5</color>
-    <color name="w_red">#FF453A</color>
-    <color name="w_fill">#1C1C1E</color>
+    <color name="w_ink2">#B6B6BE</color>
+    <color name="w_red">#FF5148</color>
+    <color name="w_action">#FF766C</color>
+    <color name="w_fill">#212124</color>
+    <color name="w_blush">#391D1B</color>
 </resources>

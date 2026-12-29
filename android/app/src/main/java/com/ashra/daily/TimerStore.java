@@ -33,22 +33,40 @@ public class TimerStore {
         p(c).edit().putBoolean(K_RING, v).apply();
     }
 
+    private static String queue(Context c) {
+        String uid = WidgetStore.owner(c);
+        return uid.isEmpty() ? K_QUEUE : K_QUEUE + ":" + uid;
+    }
+    static synchronized void adoptLegacyQueue(Context c, String uid) {
+        SharedPreferences prefs = p(c);
+        if (prefs.contains(K_QUEUE)) prefs.edit().putString(K_QUEUE + ":" + uid,
+                prefs.getString(K_QUEUE, "[]")).remove(K_QUEUE).apply();
+    }
+    static boolean pending(Context c) {
+        return !"[]".equals(p(c).getString(queue(c), "[]"));
+    }
+
     /** Queue entries are [actionName, timestampMillis] so the web app can apply them with the real action time. */
-    public static synchronized void enqueue(Context c, String act) {
+    public static void enqueue(Context c, String act) {
+        enqueue(c, act, System.currentTimeMillis(), 0);
+    }
+
+    public static synchronized void enqueue(Context c, String act, long timestamp, long first) {
         try {
-            JSONArray a = new JSONArray(p(c).getString(K_QUEUE, "[]"));
+            JSONArray a = new JSONArray(p(c).getString(queue(c), "[]"));
             JSONArray e = new JSONArray();
             e.put(act);
-            e.put(System.currentTimeMillis());
+            e.put(timestamp);
+            if (first != 0) e.put(first);
             a.put(e);
-            p(c).edit().putString(K_QUEUE, a.toString()).apply();
+            p(c).edit().putString(queue(c), a.toString()).apply();
         } catch (Exception ignored) {}
     }
 
     /** Returns the queued actions as a JSON array string and clears the queue. */
     public static synchronized String drain(Context c) {
-        String q = p(c).getString(K_QUEUE, "[]");
-        p(c).edit().putString(K_QUEUE, "[]").apply();
+        String q = p(c).getString(queue(c), "[]");
+        p(c).edit().putString(queue(c), "[]").apply();
         return q;
     }
 

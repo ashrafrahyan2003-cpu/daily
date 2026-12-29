@@ -35,7 +35,10 @@ import java.nio.charset.StandardCharsets;
  */
 public class MainActivity extends Activity {
     static final String BASE = "https://ashrafrahyan2003-cpu.github.io/daily/";
-    static MainActivity alive;
+    private static java.lang.ref.WeakReference<MainActivity> current = new java.lang.ref.WeakReference<>(null);
+    static MainActivity alive() { return current.get(); }
+    private volatile Intent pendingNavigation;
+    private boolean pageReady;
     static volatile boolean foreground;
 
     WebView web;
@@ -47,10 +50,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        alive = this;
+        current = new java.lang.ref.WeakReference<>(this);
+        pendingNavigation = getIntent();
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF1C1D20);
+        web.setBackgroundColor(0xFF000000);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -93,7 +97,7 @@ public class MainActivity extends Activity {
         // within the usable area in edge-to-edge mode.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF1B1B1E);
+        root.setBackgroundColor(0xFF000000);
         root.addView(web);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -107,30 +111,43 @@ public class MainActivity extends Activity {
     }
 
     private String urlFor(Intent i) {
-        if (BuildConfig.DEBUG && i != null && i.getStringExtra("url") != null) return i.getStringExtra("url");
         String act = i == null ? null : i.getStringExtra("timerAction");
-        if (act != null) {
-            if (act.equals("open")) return BASE + "?tab=focus";
-            return BASE + "?tab=focus&timerAction=" + Uri.encode(act);
-        }
-        String tab = i == null ? null : i.getStringExtra("tab");
-        if (tab != null) return BASE + "?tab=" + Uri.encode(tab);
-        return BASE;
+        return "open".equals(act) ? BASE + "?tab=focus" : BASE;
+    }
+
+    private void navigate() {
+        if (!pageReady || pendingNavigation == null) return;
+        Intent i = pendingNavigation;
+        pendingNavigation = null;
+        String tab = i.getStringExtra("tab");
+        if (tab == null) return;
+        String token = i.getStringExtra("epoch");
+        if (token != null && !token.equals(WidgetStore.epoch(this))) return;
+        web.evaluateJavascript("window.dailyWidgetOpen?.(" + org.json.JSONObject.quote(tab)
+                + "," + org.json.JSONObject.quote(i.getStringExtra("item")) + ")", null);
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String act = i == null ? null : i.getStringExtra("timerAction");
-        if (act == null) return;
-        if (!deliverAction(act)) TimerStore.enqueue(this, act);
+        if ("open".equals(act)) {
+            if (!deliverAction(act)) TimerStore.enqueue(this, act);
+        } else {
+            pendingNavigation = i;
+            navigate();
+        }
     }
 
     /** Delivers a lock-screen action to the live page. Returns false when the page is not ready. */
     boolean deliverAction(String act) {
+        return deliverAction(act, System.currentTimeMillis(), 0);
+    }
+
+    boolean deliverAction(String act, long timestamp, long first) {
         if (web == null || !jsReady) return false;
         web.evaluateJavascript("window.dailyNativeAction&&window.dailyNativeAction("
-                + org.json.JSONObject.quote(act) + ")", null);
+                + org.json.JSONObject.quote(act) + "," + timestamp + "," + first + ")", null);
         return true;
     }
 
@@ -144,8 +161,7 @@ public class MainActivity extends Activity {
         TimerStore.save(this, s);
         TimerNotifier.sync(this, s, false);
         AlarmScheduler.sync(this, s);
-        NowWidgetProvider.refreshAll(this);
-        AgendaWidgetProvider.refreshAll(this);
+        WidgetActionReceiver.refresh(this);
         if (s != null) requestNeededPermissions();
     }
 
@@ -176,7 +192,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (alive == this) alive = null;
+        if (alive() == this) current.clear();
         picker.cancel();
         if (web != null) web.destroy();
         super.onDestroy();
@@ -252,14 +268,32 @@ public class MainActivity extends Activity {
             return TimerStore.drain(MainActivity.this);
         }
 
+        @JavascriptInterface
+        public void setWidgetAccount(String uid) {
+            if (uid == null) return;
+            WidgetStore.account(MainActivity.this, uid);
+            runOnUiThread(() -> {
+                if (uid.isEmpty()) { jsReady = false; pageReady = false; pendingNavigation = null; }
+                WidgetActionReceiver.refresh(MainActivity.this);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean hasPendingWidgets() {
+            return TimerStore.pending(MainActivity.this) ||
+                    (pendingNavigation != null && pendingNavigation.hasExtra("tab"));
+        }
+
+        @JavascriptInterface
+        public void pageReady() {
+            runOnUiThread(() -> { pageReady = true; navigate(); });
+        }
+
         /** Schedule snapshot for the home-screen widgets; pushed by the web app whenever its data changes. */
         @JavascriptInterface
         public void pushWidgetData(String json) {
-            if (json == null) return;
-            WidgetStore.save(MainActivity.this, json);
-            runOnUiThread(() -> {
-                NowWidgetProvider.refreshAll(MainActivity.this);
-                AgendaWidgetProvider.refreshAll(MainActivity.this);
+            if (json != null) runOnUiThread(() -> {
+                if (WidgetStore.save(MainActivity.this, json)) WidgetActionReceiver.refresh(MainActivity.this);
             });
         }
 

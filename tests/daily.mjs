@@ -31,9 +31,9 @@ window.supabase={createClient:()=>({
     select:()=>({
       single(){return Promise.resolve({data:{id:'timer',data:cache().timer}})},
       eq(column,value){if(column==='id'&&value==='timer')return this;if(column!=='user_id'||value!=='test')throw Error('account');return this},
-      order(){return this},limit(){return this},gt(k,v){this.after=v;return this},
+      in(k,keys){this.keys=keys;return this},order(){return this},limit(){return this},gt(k,v){this.after=v;return this},
       then(resolve){
-        const ids=Object.keys(cache()).sort().filter(id=>!this.after||id>this.after).slice(0,3);
+        const ids=Object.keys(cache()).sort().filter(id=>(!this.after||id>this.after)&&(!this.keys||this.keys.includes(id))).slice(0,this.keys?50:3);
         resolve(window.offline?{error:'offline'}:{data:ids.map(id=>({id,data:cache()[id]}))});
       }
     }),
@@ -57,7 +57,7 @@ window.supabase={createClient:()=>({
 let pass=0,fail=0;
 const ok=(name,cond,extra)=>{if(cond){pass++;console.log('PASS',name)}else{fail++;console.log('FAIL',name,extra==null?'':extra)}};
 
-async function newPage(browser,{cache={},viewport,local,queue,offline=false,touch=false,actions=[]}={}){
+async function newPage(browser,{cache={},viewport,local,queue,offline=false,touch=false,widgets=false,reader=false,actions=[]}={}){
   const ctx=await browser.newContext({serviceWorkers:'block',viewport,acceptDownloads:true,hasTouch:touch,isMobile:touch});
   const page=await ctx.newPage();
   page.setDefaultTimeout(4000);
@@ -68,17 +68,20 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
     if(r.request().url()===BASE+'supabase.js')return r.fulfill({contentType:'application/javascript',body:STUB});
     return r.abort();
   });
-  await page.addInitScript(({cache,local,queue,offline,actions})=>{
+  await page.addInitScript(({cache,local,queue,offline,actions,widgets,reader})=>{
     if(!localStorage.server){
       localStorage.server=JSON.stringify(cache);
       if(local)localStorage['daily-cache-test']=JSON.stringify(local);
       if(queue)localStorage['daily-q-test']=JSON.stringify(queue);
     }
     window.offline=offline;
-    if(actions.length)window.DailyNative={onTimer(){},drainActions:()=>JSON.stringify(actions)};
-  },{cache,local,queue,offline,actions});
+    if(actions.length||widgets)window.DailyNative={onTimer(){},drainActions:()=>JSON.stringify(actions),
+      setWidgetAccount:id=>window.owner=id,hasPendingWidgets:()=>widgets&&actions.length>0,
+      pushWidgetData:s=>window.payload=JSON.parse(s),pageReady:()=>window.readyForWidget=true};
+    if(reader)window.DailyWidgetReader={account:()=>reader,publish:s=>window.payload=JSON.parse(s),finish:()=>window.finished=true};
+  },{cache,local,queue,offline,actions,widgets,reader});
   await page.goto(BASE);
-  await page.waitForSelector(offline&&!local?'#retry':'.top');
+  if(reader)await page.waitForFunction(()=>window.finished);else await page.waitForSelector(offline&&!local?'#retry':'.top');
   return {ctx,page};
 }
 const readCache=page=>page.evaluate(()=>JSON.parse(localStorage.server));
@@ -92,6 +95,43 @@ const goTab=async(page,tab)=>{
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
 const browser=await chromium.launch();
 
+// Widgets use the authenticated plan, including offline actions, without replacing day data.
+{
+  const id='d-'+today,task={id:'w1',date:today,title:'Linear Algebra',cat:'Study',at:60,len:90,estimate:false,history:[]};
+  const cache={cfg:{time:'12',lastTgt:35},[id]:{date:today,w:80,journal:'keep',plan:[
+    task,{...task,id:'event',title:'Seminar',fixed:true,allDay:true,at:null},
+    {...task,id:'miss',fixed:true,attendance:{status:'missed'}}]}};
+  const {ctx,page}=await newPage(browser,{cache,widgets:true});
+  await page.waitForFunction(()=>window.readyForWidget&&window.frames[0]?.calendarAPI);
+  const p=await page.evaluate(()=>window.payload);
+  ok('Widget snapshot belongs to signed-in account',p.owner==='test'&&p.time12);
+  ok('Widget target uses last duration for unestimated blocks',p.days[today][0].target===35);
+  ok('Missed events excluded and all-day preserved',p.days[today].length===2&&p.days[today][1].allDay);
+  await page.evaluate(()=>window.dailyWidgetOpen('item','w1'));
+  const editor=page.frameLocator('#calendarFrame').locator('#editor');
+  ok('Agenda opens the selected task',await editor.isVisible()&&await editor.locator('input').evaluateAll(nodes=>nodes.some(x=>x.value==='Linear Algebra')));
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>window.dailyWidgetOpen('add'));
+  ok('Add task opens a blank editor',await editor.isVisible()&&!await editor.locator('input').evaluateAll(nodes=>nodes.some(x=>x.value==='Linear Algebra')));
+  await ctx.close();
+  const first=Date.now()-40000;
+  const timer={cat:'study',at:first,first,acc:0,paused:false,tgt:35};
+  const stale=await newPage(browser,{cache:{...cache,timer},widgets:true,actions:[['finish',Date.now(),first-5000]]});
+  ok('Stale widget finish leaves a newer timer running',(await readCache(stale.page)).timer?.first===first);
+  await stale.ctx.close();
+  const newer={...cache,[id]:{...cache[id],journal:'Laptop edit'}};
+  const replay=await newPage(browser,{cache:newer,local:cache,widgets:true,actions:[['done:w1',Date.now()]]});
+  await replay.page.waitForFunction(()=>JSON.parse(localStorage.server)['d-'+window.payload.date].plan[0].done);
+  const day=(await readCache(replay.page))[id];
+  ok('Queued Done preserves newer laptop changes and weight',day.journal==='Laptop edit'&&day.w===80);
+  await replay.ctx.close();
+  for(const [reader,queue,expected] of [['test',null,true],['other',null,false],['test',{[id]:cache[id]},false]]){
+    const readerPage=await newPage(browser,{cache,reader,queue});
+    const result=await readerPage.page.evaluate(()=>[!!window.payload,window.writes]);
+    ok('Read-only refresh checks account and offline edits '+reader+' '+!!queue,result[0]===expected&&!result[1]);
+    await readerPage.ctx.close();
+  }
+}
 /* ---- T1: neutral defaults for a genuinely new user ---- */
 {
   const {ctx,page}=await newPage(browser);

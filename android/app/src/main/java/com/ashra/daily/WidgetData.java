@@ -21,8 +21,8 @@ public class WidgetData {
     public static class Block {
         public String id = "", title = "", cat = "", color = "#8e8e93", step = "";
         public int at = -1;   // minutes since midnight; -1 = anytime
-        public int len;       // minutes
-        public boolean done, fixed;
+        public int len, target;       // minutes
+        public boolean done, fixed, allDay;
     }
 
     public String date = "";
@@ -56,6 +56,9 @@ public class WidgetData {
                 b.step = o.optString("step", "");
                 b.at = o.isNull("at") ? -1 : o.optInt("at", -1);
                 b.len = o.optInt("len", 0);
+                b.allDay = o.optBoolean("allDay");
+                b.target = o.optInt("target", d.lastTgt);
+                if (b.target <= 0) b.target = 25;
                 b.done = o.optBoolean("done", false);
                 b.fixed = o.optBoolean("fixed", false);
                 d.blocks.add(b);
@@ -88,35 +91,25 @@ public class WidgetData {
         return null;
     }
 
-    /**
-     * The block to feature. Mirrors the web app's "no shame" rule: an unfinished
-     * block that already started stays featured as ready, never as overdue.
-     */
+    /** Same priority and end-exclusive boundaries as currentDay in index.html. */
     public Block next(long now) {
         int minute = minuteOfDay(now);
-        Block active = null, nextTimed = null, anytime = null, event = null;
+        Block event = null, anytime = null, future = null;
         for (Block b : blocks) {
-            if (b.done) continue;
-            if (b.fixed) {
-                if (event == null && (b.at < 0 || b.at + Math.max(b.len, 1) > minute)) event = b;
-                continue;
-            }
-            if (b.at >= 0) {
-                if (b.at <= minute) { if (active == null) active = b; }
-                else if (nextTimed == null) nextTimed = b;
-            } else if (anytime == null) {
-                anytime = b;
+            if (b.done && !b.fixed) continue;
+            if (b.fixed && b.allDay) {
+                if (event == null) event = b;
+            } else if (b.at < 0) {
+                if (!b.fixed && anytime == null) anytime = b;
+            } else if (b.at > minute) {
+                if (future == null || b.at < future.at ||
+                        (b.at == future.at && !b.fixed && future.fixed)) future = b;
+            } else if (minute < b.at + b.len) {
+                if (!b.fixed) return b;
+                if (event == null) event = b;
             }
         }
-        if (active != null) return active;
-        return nextTimed != null ? nextTimed : anytime != null ? anytime : event;
-    }
-
-    public int colorFor(String slug) {
-        for (Block b : blocks) {
-            if (slug(b.cat).equals(slug)) return parseColor(b.color);
-        }
-        return 0xFFFF453A;
+        return event != null ? event : anytime != null ? anytime : future;
     }
 
     static int parseColor(String c) {
@@ -145,16 +138,10 @@ public class WidgetData {
     }
 
     public String range(Block b) {
+        if (b.allDay) return "All day";
         if (b.at < 0) return "Anytime";
         String s = fmt(b.at);
         return b.len > 0 ? s + "–" + fmt(b.at + b.len) : s;
     }
 
-    public String whenLabel(Block b, long now) {
-        if (b.at < 0) return "Anytime";
-        int minute = minuteOfDay(now);
-        if (b.at > minute) return "Starts " + fmt(b.at);
-        if (b.len > 0 && b.at + b.len > minute) return "Until " + fmt(b.at + b.len);
-        return "Ready when you are";
-    }
 }

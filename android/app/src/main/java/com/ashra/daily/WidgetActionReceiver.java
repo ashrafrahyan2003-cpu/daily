@@ -15,7 +15,8 @@ public class WidgetActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String act = i.getStringExtra("act");
-        if (act == null) return;
+        if (act == null || WidgetStore.owner(c).isEmpty()
+                || !WidgetStore.epoch(c).equals(i.getStringExtra("epoch"))) return;
         long now = System.currentTimeMillis();
         String day = WidgetData.dayKey(now);
         if (act.startsWith("start:")) {
@@ -23,7 +24,7 @@ public class WidgetActionReceiver extends BroadcastReceiver {
             if (TimerStore.load(c) == null) {
                 WidgetData d = WidgetData.parse(WidgetStore.load(c), day);
                 WidgetData.Block b = d == null ? null : d.find(id);
-                if (b != null && !b.fixed) {
+                if (b != null && !b.fixed && !b.done && d.next(now) == b) {
                     TimerState s = new TimerState();
                     s.cat = WidgetData.slug(b.cat);
                     s.title = b.title;
@@ -32,27 +33,31 @@ public class WidgetActionReceiver extends BroadcastReceiver {
                     s.first = now;
                     s.acc = 0;
                     s.paused = false;
-                    s.tgt = b.at >= 0 && b.len > 0 ? b.len : (d.lastTgt > 0 ? d.lastTgt : 25);
+                    s.tgt = b.target;
                     TimerStore.save(c, s);
                     TimerNotifier.sync(c, s, false);
                     AlarmScheduler.sync(c, s);
-                    forward(c, act);
+                    forward(c, act, now);
                 }
             }
         } else if (act.startsWith("done:")) {
+            WidgetData d = WidgetData.parse(WidgetStore.load(c), day);
+            WidgetData.Block b = d == null ? null : d.next(now);
+            if (b == null || b.fixed || !b.id.equals(act.substring(5))) { refresh(c); return; }
             WidgetData.markDone(c, day, act.substring(5));
-            forward(c, act);
+            forward(c, act, now);
         }
         refresh(c);
     }
 
-    private static void forward(Context c, String act) {
-        MainActivity a = MainActivity.alive;
-        if (a == null || !a.deliverAction(act)) TimerStore.enqueue(c, act);
+    private static void forward(Context c, String act, long now) {
+        MainActivity a = MainActivity.alive();
+        if (a == null || !a.deliverAction(act, now, 0)) TimerStore.enqueue(c, act, now, 0);
     }
 
     static void refresh(Context c) {
         NowWidgetProvider.refreshAll(c);
         AgendaWidgetProvider.refreshAll(c);
+        MidnightRefresh.schedule(c);
     }
 }

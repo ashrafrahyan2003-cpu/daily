@@ -283,7 +283,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Calendar V4 shell and shared appearance */
 :root{color-scheme:light;--bg:white;--s1:white;--s2:#efeff2;--side:#f6f6f7;--glass:#ffffffdb;--line:#e2e2e6;--ink:#1d1d1f;--mut:#65656a;--dim:#717179;--acc:#dd2727;--red:#fa3835;--blue:#2875d7;--green:#14845c;--bad:#cf2525;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Arial,sans-serif}
-:root.dark{color-scheme:dark;--bg:#1b1b1e;--s1:#222327;--s2:#303136;--side:#2a2b30;--glass:#29292dda;--line:#36373d;--ink:#f3f3f6;--mut:#b5b6be;--dim:#a1a2a9;--acc:#ff7772;--red:#f64b49;--green:#50ce96;--blue:#70adff;--bad:#ff7772}
+:root.dark{color-scheme:dark;--bg:#000000;--s1:#1c1c1e;--s2:#2c2c2e;--side:#1c1c1e;--glass:#29292dda;--line:#36373d;--ink:#f3f3f6;--mut:#b5b6be;--dim:#a1a2a9;--acc:#ff7772;--red:#f64b49;--green:#50ce96;--blue:#70adff;--bad:#ff7772}
 body,h1,h2,h3,.card h2 small,.tt .t,.tot b,.big,.ring .clock,.first b,.fig text,#calnav #caltoday,.brand{font-family:var(--font)}
 nav button{color:var(--ink)}nav button svg,nav button[aria-current=true] svg{color:var(--red);width:20px;height:20px;stroke-width:1.9}
 .post figcaption{color:var(--ink);font:500 15px/1.35 var(--font);letter-spacing:-.01em}
@@ -593,7 +593,7 @@ const scoreOf=k=>{const items=tt(k).filter(x=>!x.free);const t=day(k).ticks||[];
 /* ---------- storage (Supabase) ---------- */
 const SB_URL='https://hbeniuwbbnxrhasfygns.supabase.co',SB_KEY='sb_publishable_qKzrdyqEj-OqYI9VGq7ETA_pD8Hk8lN';
 const GCID='589652006565-43flaj8etig44lacn29f62l73eit3apm.apps.googleusercontent.com';
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:!window.DailyWidgetReader}});
 // Keep the same per-account cache and offline queue. A new installation
 // must read the account before any empty UI can write to it.
 let Q={},ready=false,pulling=null,touched=null,flushing=false,retry=null,readRetry=null;
@@ -734,12 +734,12 @@ function startBridge(){
   if(bridgeStarted)return;
   bridgeStarted=true;
   const b=NB();
-  if(b){try{JSON.parse(b.drainActions()||'[]').forEach(([a,ts])=>nativeAction(a,ts))}catch(e){}}
+  if(b){try{JSON.parse(b.drainActions()||'[]').forEach(([a,ts,first])=>nativeAction(a,ts,first))}catch(e){}}
   if(launchAction)nativeAction(launchAction);
-  nbPush();
+  nbPush();nbWidget();NB()?.pageReady?.();
 }
 function start(uid){
-  S.uid=uid;restorePhotoLinks();resumeFood();
+  S.uid=uid;NB()?.setWidgetAccount?.(uid);restorePhotoLinks();resumeFood();
   try{
     const raw=localStorage.getItem(CK());
     S.docs=JSON.parse(raw||'{}');
@@ -758,12 +758,13 @@ function start(uid){
   if(tabs.includes(qt)){S.tab=qt;if(isPlanner())calendarJump={insights:qt==='insights'}}
   if(launchAction||qt)history.replaceState(null,'','./');
   render();
-  if(ready)startBridge();
-  listen();pull();
+  // A widget can have a newer plan than the cached day. Reconcile before replaying edits.
+  if(ready&&!NB()?.hasPendingWidgets?.())startBridge();
+  listen();pull().then(()=>{if(ready&&!bridgeStarted)startBridge()});
 }
 async function boot(){
-  let data=null;try{data=(await sb.auth.getSession()).data}catch(e){}S.booted=true;
-  if(data&&data.session)start(data.session.user.id);else{document.body.classList.add('out');render()}
+  let data=null;try{const session=await sb.auth.getSession();if(!session.error)data=session.data}catch(e){}S.booted=true;
+  if(data&&data.session)start(data.session.user.id);else{if(data)NB()?.setWidgetAccount?.('');document.body.classList.add('out');render()}
 }
 addEventListener('online',()=>{if(S.uid){pull()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.uid){pull()}});
@@ -1444,23 +1445,55 @@ function nbPush(){const b=NB();if(!b)return;try{b.onTimer(JSON.stringify(T()||nu
 /* Home-screen widget mirror. The widget is a read-only snapshot of the plan plus
    the shared timer; buttons on it come back as native actions. Old APKs without
    pushWidgetData simply skip this. */
+function focusTarget(entry,fallback){
+  return entry&&!entry.legacy&&entry.at!=null&&entry.estimate!==false&&entry.len>0?entry.len:fallback||25;
+}
 function widgetPayload(){
   const td=dk(new Date()),days={};
   for(const d of [td,addD(td,1)]){
-    days[d]=dayPlan(d).filter(x=>!x.removed)
+    days[d]=dayPlan(d).filter(x=>!x.removed&&x.attendance?.status!=='missed'&&!(x.legacy&&x.fixed))
       .sort((a,b)=>(a.at??1500)-(b.at??1500))
       .map(x=>({id:x.id,title:String(x.title||''),cat:String(x.cat||''),color:x.cat?categoryHue(x.cat):'#8e8e93',
-        at:x.at??null,len:x.len||0,done:!!x.done,fixed:!!x.fixed,step:String(x.step||'')}));
+        at:x.at??null,len:x.len||0,done:!!x.done,fixed:!!x.fixed,allDay:!!x.allDay,
+        target:focusTarget(x,+cfg().lastTgt),step:String(x.step||'')}));
   }
-  return {date:td,time12:cfg().time==='12',lastTgt:+(cfg().lastTgt)||25,days};
+  return {owner:S.uid,date:td,time12:cfg().time==='12',lastTgt:+(cfg().lastTgt)||25,days};
 }
 function nbWidget(){const b=NB();if(!b||typeof b.pushWidgetData!=='function'||!ready)return;try{b.pushWidgetData(JSON.stringify(widgetPayload()))}catch(e){}}
-function nativeAction(a,ts){
+// This entry point never starts the UI, writes to docs or drains pending actions.
+async function refreshWidgetOnly(reader){
+  try{
+    const {data,error}=await sb.auth.getSession(),uid=data?.session?.user?.id;
+    if(error||!uid||uid!==reader.account())return;
+    S.uid=uid;
+    const d=dk(new Date()),keys=['cfg','calendar-colors','focus-colours','timer','d-'+d,'d-'+addD(d,1)];
+    const result=await sb.from('docs').select('id,data').eq('user_id',uid).in('id',keys);
+    if(result.error||!Array.isArray(result.data))return;
+    const queued=JSON.parse(localStorage.getItem(QK())||'{}');
+    if(keys.some(k=>k in queued))return;
+    const local=new Set(JSON.parse(localStorage.getItem(localKey())||'[]'));
+    const cached=JSON.parse(localStorage.getItem(CK())||'{}');
+    S.docs=Object.fromEntries(keys.filter(k=>local.has(k)&&cached[k]).map(k=>[k,cached[k]]));
+    for(const row of result.data)S.docs[row.id]=row.data;
+    reader.publish(JSON.stringify(widgetPayload()),JSON.stringify(T()||null));
+  }finally{reader.finish()}
+}
+window.dailyWidgetRefresh=async()=>{if(S.uid&&ready){await pull();nbWidget()}};
+window.dailyWidgetOpen=(tab,id)=>{
+  if(!ready||!S.uid)return;
+  if(tab==='add')showCalendar({date:dk(new Date()),action:'plan'});
+  else if(tab==='item'){
+    const date=linkedDay(id)||dk(new Date()),item=dayPlan(date).find(x=>!x.removed&&x.id===id);
+    showCalendar({date,action:item?(item.fixed?'event':'edit'):undefined,id});
+    if(!item)toast('This item has changed. Refreshing the calendar.');
+  }else if(['calendar','focus','today'].includes(tab))switchTab(tab,tab==='calendar'?{date:dk(new Date())}:undefined);
+};
+function nativeAction(a,ts,first){
   if(a==='open'){S.tab='focus';render();return}
   const now=ts||Date.now();
   if(a.startsWith('start:')){nativeStart(a.slice(6),now);return}
   if(a.startsWith('done:')){nativeDone(a.slice(5),now);return}
-  const x=T();if(!x||now<x.first)return;
+  const x=T();if(!x||now<x.first||(first&&first!==x.first))return;
   if(a==='pause'&&!x.paused)save('timer',{...x,segments:timerParts(x,now),paused:true,acc:elapsed(x,now)});
   else if(a==='resume'&&x.paused)save('timer',{...x,segments:[...timerParts(x),[now,null]],paused:false,at:now});
   else if(a==='snooze5'||a==='snooze10')adjustTimer(a==='snooze5'?5:10);
@@ -1470,14 +1503,15 @@ function nativeStart(id,now){
   if(timerRunning())return;
   const k=linkedDay(id)||dk(new Date(now));
   const entry=dayPlan(k).find(y=>y.id===id&&!y.removed);
-  if(!entry||entry.fixed)return;
+  if(!entry||entry.fixed||entry.done)return;
   const cat=slug(entry.cat)||'personal';
-  const tgt=entry.at!=null&&entry.estimate!==false?entry.len:cfg().lastTgt||25;
+  const tgt=focusTarget(entry,cfg().lastTgt);
   beeped=false;
   rememberTimer({cat,at:now,first:now,acc:0,paused:false,tgt,sessionKey:'s-'+now,segments:[[now,null]],task:id,title:entry.title||null});
 }
 function nativeDone(id,now){
   const k=linkedDay(id);if(!k)return;
+  if(dayPlan(k).some(x=>x.id===id&&x.done))return;
   const nd=completedDay(k,id,now);if(nd)save('d-'+k,nd);
 }
 function adjustTimer(delta){
@@ -1485,7 +1519,7 @@ function adjustTimer(delta){
   beeped=false;
   rememberTimer({...x,tgt:Math.max(1,x.tgt+delta)});
 }
-window.dailyNativeAction=a=>nativeAction(a);
+window.dailyNativeAction=(a,ts,first)=>nativeAction(a,ts,first);
 function srow(s){
   const stop=dk(new Date(s.end)),overnight=stop!==s.date;
   return `<li><button class="sbtn" data-ssid="${esc(s.id)}"><span class="dot" style="background:${catOf(s.cat).c}"></span><span>${esc(catOf(s.cat).n)} <span class="dim">${fmtD(s.date)} · ${fmtT(s.start)}–${overnight?fmtD(stop)+' · ':''}${fmtT(s.end)}</span></span></button><span class="num">${s.mins?s.mins+' min':'<1 min'}</span></li>`
@@ -2368,7 +2402,7 @@ function startTimer(cat,task,stay=false){
   const custom=$('#tcust');
   if(custom&&!custom.reportValidity())return;
   const entry=task&&dayPlan(S.day).find(x=>x.id===task);
-  const tgt=entry&&!entry.legacy&&entry.at!=null&&entry.estimate!==false?entry.len:Number(custom?.value)||S.tgt||cfg().lastTgt||25;
+  const tgt=focusTarget(entry,Number(custom?.value)||S.tgt||cfg().lastTgt);
   beeped=false;
   try{actx=actx||new AudioContext();actx.resume()}catch(e){}
   calendarClient?.unlock();if(!stay){S.tab='focus';window.scrollTo(0,0)}
@@ -2427,7 +2461,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='expfood'){const m=$('#foodmonth').value,txt=monthlyFoodText(m);if(!txt){toast('No food logs for that month');return}exportFile('daily-food-'+m+'.txt',txt,'text/plain')}
   else if(t.id==='exp'){const o=Object.assign({},S.docs);delete o.timer;exportFile('daily-backup-'+dk(new Date())+'.json',JSON.stringify({app:'Daily',v:1,at:new Date().toISOString(),docs:o}),'application/json')}
   else if(t.id==='imp')importBackup();
-  else if(t.id==='out'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to sign out';return}sb.auth.signOut().then(async({error})=>{if(error){toast('Sign out failed. Try again.');return}await clearPreviews();location.reload()})}
+  else if(t.id==='out'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to sign out';return}sb.auth.signOut().then(async({error})=>{if(error){toast('Sign out failed. Try again.');return}NB()?.setWidgetAccount?.('');await clearPreviews();location.reload()})}
   else if(t.id==='signup'){const em=$('#le').value.trim(),pw=$('#lp').value;const msg=$('#lmsg');if(!em||pw.length<6){msg.textContent='Enter an email and a password of 6+ characters.';return}msg.textContent='Creating account…';sb.auth.signUp({email:em,password:pw}).then(({data,error})=>{if(error){msg.textContent=error.message;return}if(data.session)start(data.session.user.id);else msg.textContent='Account created. Check your email to confirm, then sign in.'})}
   else if(d.open!=null)openViewer(+d.open);
   else if(t.id==='vclose')closeViewer();
@@ -2639,7 +2673,7 @@ function applyCalendar(prev,next){
 }
 function theme(dark){
   document.documentElement.classList.toggle('dark',dark);
-  $('meta[name=theme-color]').content=dark?'#1b1b1e':'#ffffff';
+  $('meta[name=theme-color]').content=dark?'#000000':'#ffffff';
   $('#appearance').setAttribute('aria-pressed',String(dark));
   $('#appearance').title=dark?'Use light appearance':'Use dark appearance';
   try{localStorage.setItem('daily.appearance',dark?'dark':'light')}catch{}
@@ -3001,8 +3035,9 @@ $('#appearance').onclick=()=>{setLook(window.DailyCalendar.dark()?'light':'dark'
 calFrame.onload=()=>{if(!calendarClient&&calFrame.hasAttribute('src')){calendarUnavailable=true;calFrame.removeAttribute('src');if(isPlanner()){S.tab=calendarReturn;render();toast('Calendar unavailable. Please reconnect and retry.')}}};
 
 
-render();boot();
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if(window.DailyWidgetReader)refreshWidgetOnly(window.DailyWidgetReader).catch(()=>{});
+else{render();boot()}
+if(!window.DailyWidgetReader&&'serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
 </body></html>

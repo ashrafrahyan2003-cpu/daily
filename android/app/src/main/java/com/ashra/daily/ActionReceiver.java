@@ -14,10 +14,11 @@ public class ActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String act = i.getStringExtra("act");
-        android.util.Log.d("Daily", "ActionReceiver act=" + act);
         if (act == null) return;
         TimerState s = TimerStore.load(c);
-        android.util.Log.d("Daily", "loaded state=" + (s == null ? "null" : s.toJson().toString()));
+        if (i.hasExtra("first") && (s == null || s.first != i.getLongExtra("first", -1))) return;
+        if (s == null) return;
+        long first = s.first;
         long now = System.currentTimeMillis();
         switch (act) {
             case "pause":
@@ -43,12 +44,10 @@ public class ActionReceiver extends BroadcastReceiver {
             TimerStore.setRinging(c, false);
         }
         TimerStore.save(c, s);
-        android.util.Log.d("Daily", "saved state=" + (s == null ? "null" : s.toJson().toString()));
         TimerNotifier.sync(c, s, false);
         AlarmScheduler.sync(c, s);
-        NowWidgetProvider.refreshAll(c);
-        AgendaWidgetProvider.refreshAll(c);
-        MainActivity a = MainActivity.alive;
-        if (a == null || !a.deliverAction(act)) TimerStore.enqueue(c, act);
+        WidgetActionReceiver.refresh(c);
+        MainActivity a = MainActivity.alive();
+        if (a == null || !a.deliverAction(act, now, first)) TimerStore.enqueue(c, act, now, first);
     }
 }

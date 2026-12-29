@@ -2,8 +2,8 @@
 <resources>
     <style name="DailyBase" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">#1c1d20</item>
-        <item name="android:navigationBarColor">#1c1d20</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
     </style>
     <style name="DailyTheme" parent="DailyBase" />
 </resources>

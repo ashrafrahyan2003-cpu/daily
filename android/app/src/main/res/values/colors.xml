@@ -1,9 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Apple-style widget palette, light -->
+    <color name="launcher_bg">#1C1D20</color>
     <color name="w_surface">#FFFFFF</color>
-    <color name="w_ink">#000000</color>
-    <color name="w_ink2">#993C3C43</color>
-    <color name="w_red">#FF3B30</color>
+    <color name="w_ink">#111114</color>
+    <color name="w_ink2">#626268</color>
+    <color name="w_red">#D72F26</color>
+    <color name="w_action">#B92721</color>
     <color name="w_fill">#F2F2F7</color>
+    <color name="w_blush">#FFECEB</color>
 </resources>
