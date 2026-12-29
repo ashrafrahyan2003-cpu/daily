@@ -316,8 +316,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean hasPendingWidgets() {
             Intent nav = pendingNavigation;
+            String tab = nav == null ? null : nav.getStringExtra("tab");
+            // Stateless shortcuts can open the cached UI while account sync runs.
             return TimerStore.pending(MainActivity.this) ||
-                    (nav != null && nav.hasExtra("tab") && !"capture".equals(nav.getStringExtra("tab")));
+                    (tab != null && !"capture".equals(tab) && !"food".equals(tab));
         }
 
         @JavascriptInterface

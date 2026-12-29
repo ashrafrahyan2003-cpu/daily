@@ -413,7 +413,7 @@ main{padding-top:calc(20px + var(--safe-top));padding-bottom:calc(100px + var(--
 #addSubject [name=name]{flex-basis:100%}
 body:has(.front .liveClock) #sessionDock{display:none}
 body.homeScrolled:has(.front .liveClock) #sessionDock{display:block}
-.today-health #foodcard{margin-top:0}
+.today-health #foodcard{margin-top:0;scroll-margin-top:12px}
 .options .card summary{min-height:40px;line-height:1.4;padding:9px 0}
 .options .card{padding:10px 18px}
 .options .card:first-of-type{padding-block:18px}
@@ -1094,6 +1094,10 @@ function switchTab(tab,jump){
   if(tab==='today'){
     if(from==='today'||S.day!==dk(new Date())){homeY=0;expandedPlan=false;earlierOpen=false}
     S.day=dk(new Date());resumeFood();
+    if(jump?.food){
+      S.food=null;
+      if(!pinnedIndices().length)foodUI.expanded=true;
+    }
   }
   if(tab==='calendar'||tab==='insights'){
     if(!isPlanner()){calendarReturn=from;calendarScroll=scrollY}
@@ -1485,6 +1489,18 @@ async function refreshWidgetOnly(reader){
 window.dailyWidgetRefresh=async()=>{if(S.uid&&ready){await pull();nbWidget()}};
 window.dailyWidgetOpen=(tab,id)=>{
   if(!ready||!S.uid)return;
+  if(tab==='food'){
+    // Keep an unfinished edit intact. A widget tap must never submit a form.
+    if($('#sh')||movingFood){toast('Finish this edit, then tap Food again.');return}
+    if(S.vi>=0)closeViewer();
+    const grams=S.tab==='today'&&S.day===dk(new Date())&&$('#fg');
+    if(grams?.value){
+      grams.focus();grams.scrollIntoView({block:'center',behavior:'instant'});return;
+    }
+    switchTab('today',{food:true});
+    $('#foodcard')?.scrollIntoView({block:'start',behavior:'instant'});
+    return;
+  }
   if(tab==='capture'){
     captureLater=true;switchTab('later');
     const input=$('#lt');

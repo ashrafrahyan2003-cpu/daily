@@ -20,4 +20,7 @@
     <string name="later_name">Later</string>
     <string name="later_hint">What came up?</string>
     <string name="capture_note">Add a Later note</string>
+    <string name="food_widget">Daily · Food</string>
+    <string name="food_name">Food</string>
+    <string name="log_food">Log food for today</string>
 </resources>

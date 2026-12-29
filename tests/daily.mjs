@@ -680,6 +680,38 @@ async function swipe(page,locator,start,end,hold=0){
 const oldFood={f:'Rice',g:100,k:204,p:3};
 const names=['Rice','Bread','Milk','Chicken','Beans','Oats','Butter','Cheese'];
 const library=names.map(n=>n+' | 212 | 9').join('\n');
+// The 1x1 Food shortcut uses the same Today log even when launched from another day.
+{
+  const id='d-'+today,previous='d-'+addD(today,-1);
+  const cache={cfg:{foods:library,foodPins:['Milk','Bread']},[id]:{date:today,food:[oldFood],journal:'keep'},[previous]:{date:addD(today,-1),food:[oldFood]}};
+  const {ctx,page}=await newPage(browser,{cache,widgets:true,touch:true,viewport:phone});
+  await page.click('[data-day="-1"]');
+  await page.evaluate(()=>window.dailyWidgetOpen('food'));
+  const box=await page.locator('#foodcard').boundingBox();
+  ok('Food widget jumps to Today with pins in view and no writes',box.y>=0&&box.y<150&&await page.locator('#favorites button').first().innerText()==='Milk'&&!await page.evaluate(()=>window.writes),box);
+  await page.tap('[data-food="2"]');await page.fill('#fg','150');
+  await page.evaluate(()=>window.dailyWidgetOpen('food'));
+  ok('Repeated Food tap preserves an unsubmitted portion',await page.inputValue('#fg')==='150'&&!await page.evaluate(()=>window.writes));
+  await page.tap('#ff .pri');
+  await page.tap('[data-food="1"]');await page.fill('#fg','30');await page.tap('#ff .pri');
+  await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].food.length===3,id);
+  const saved=await readCache(page),rows=saved[id].food;
+  ok('Food stays open for ingredients and uses normal nutrition values',!await page.evaluate(()=>window.left)&&rows[1].f==='Milk'&&rows[1].k===318&&rows[2].g===30);
+  ok('Food widget preserves journal, old entries and other dates',saved[id].journal==='keep'&&rows[0].k===204&&JSON.stringify(saved[previous])===JSON.stringify(cache[previous]));
+  await ctx.close();
+}
+{
+  const {ctx,page}=await newPage(browser,{cache:{cfg:{foods:library}},widgets:true,touch:true,viewport:phone});
+  await page.evaluate(()=>{window.dailyWidgetOpen('capture');window.dailyWidgetOpen('food')});
+  ok('Food opens unpinned library from Later',await page.isVisible('#more-food button')&&!await page.evaluate(()=>window.writes));
+  await ctx.close();
+}
+{
+  const {ctx,page}=await newPage(browser,{cache:{cfg:{}},widgets:true,touch:true,viewport:phone});
+  await page.evaluate(()=>window.dailyWidgetOpen('food'));
+  ok('Empty Food shortcut offers Add food',await page.isVisible('#flgo')&&!await page.evaluate(()=>window.writes));
+  await ctx.close();
+}
 {
   const cache={cfg:{kcal:2000,foods:library},['d-'+today]:{date:today,food:[oldFood],journal:'keep me'}};
   const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:phone});
