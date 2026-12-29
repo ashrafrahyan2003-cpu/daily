@@ -2,9 +2,11 @@ package com.ashra.daily;
 
 import org.json.JSONObject;
 
-/** Mirror of the web app's `timer` document: {cat, at, first, acc, paused, tgt}. */
+/** Mirror of the web app's `timer` document: {cat, at, first, acc, paused, tgt, title, task}. */
 public class TimerState {
     public String cat = "";
+    public String title = "";
+    public String task = null;
     public long at, first, acc;
     public boolean paused;
     public int tgt = 25; // minutes
@@ -21,6 +23,8 @@ public class TimerState {
             JSONObject o = new JSONObject(json);
             TimerState s = new TimerState();
             s.cat = o.optString("cat", "");
+            s.title = o.optString("title", "");
+            s.task = o.isNull("task") ? null : o.optString("task", null);
             s.at = o.getLong("at");
             s.first = o.optLong("first", s.at);
             s.acc = o.optLong("acc", 0);
@@ -36,6 +40,8 @@ public class TimerState {
         JSONObject o = new JSONObject();
         try {
             o.put("cat", cat);
+            o.put("title", title);
+            o.put("task", task == null ? JSONObject.NULL : task);
             o.put("at", at);
             o.put("first", first);
             o.put("acc", acc);

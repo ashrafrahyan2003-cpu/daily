@@ -605,6 +605,7 @@ function persist(){
     localStorage.setItem(CK(),JSON.stringify(S.docs));
     if(localOnly)localStorage.setItem(localKey(),JSON.stringify([...localOnly]));
   }catch(e){S.note='Device storage is full or unavailable. Keep Daily open until synced and export a backup.'}
+  nbWidget();
 }
 function put(id,obj){
   hueCache=null;
@@ -1440,13 +1441,44 @@ function finishTimer(x,end,done=false){
 /* --- native Android shell bridge; window.DailyNative exists only inside the wrapper, so everything here is inert in a normal browser --- */
 const NB=()=>{try{return window.DailyNative||null}catch(e){return null}};
 function nbPush(){const b=NB();if(!b)return;try{b.onTimer(JSON.stringify(T()||null))}catch(e){}}
+/* Home-screen widget mirror. The widget is a read-only snapshot of the plan plus
+   the shared timer; buttons on it come back as native actions. Old APKs without
+   pushWidgetData simply skip this. */
+function widgetPayload(){
+  const td=dk(new Date()),days={};
+  for(const d of [td,addD(td,1)]){
+    days[d]=dayPlan(d).filter(x=>!x.removed)
+      .sort((a,b)=>(a.at??1500)-(b.at??1500))
+      .map(x=>({id:x.id,title:String(x.title||''),cat:String(x.cat||''),color:x.cat?categoryHue(x.cat):'#8e8e93',
+        at:x.at??null,len:x.len||0,done:!!x.done,fixed:!!x.fixed,step:String(x.step||'')}));
+  }
+  return {date:td,time12:cfg().time==='12',lastTgt:+(cfg().lastTgt)||25,days};
+}
+function nbWidget(){const b=NB();if(!b||typeof b.pushWidgetData!=='function'||!ready)return;try{b.pushWidgetData(JSON.stringify(widgetPayload()))}catch(e){}}
 function nativeAction(a,ts){
   if(a==='open'){S.tab='focus';render();return}
-  const x=T(),now=ts||Date.now();if(!x||now<x.first)return;
+  const now=ts||Date.now();
+  if(a.startsWith('start:')){nativeStart(a.slice(6),now);return}
+  if(a.startsWith('done:')){nativeDone(a.slice(5),now);return}
+  const x=T();if(!x||now<x.first)return;
   if(a==='pause'&&!x.paused)save('timer',{...x,segments:timerParts(x,now),paused:true,acc:elapsed(x,now)});
   else if(a==='resume'&&x.paused)save('timer',{...x,segments:[...timerParts(x),[now,null]],paused:false,at:now});
   else if(a==='snooze5'||a==='snooze10')adjustTimer(a==='snooze5'?5:10);
   else if(a==='finish')finishTimer(x,now);
+}
+function nativeStart(id,now){
+  if(timerRunning())return;
+  const k=linkedDay(id)||dk(new Date(now));
+  const entry=dayPlan(k).find(y=>y.id===id&&!y.removed);
+  if(!entry||entry.fixed)return;
+  const cat=slug(entry.cat)||'personal';
+  const tgt=entry.at!=null&&entry.estimate!==false?entry.len:cfg().lastTgt||25;
+  beeped=false;
+  rememberTimer({cat,at:now,first:now,acc:0,paused:false,tgt,sessionKey:'s-'+now,segments:[[now,null]],task:id,title:entry.title||null});
+}
+function nativeDone(id,now){
+  const k=linkedDay(id);if(!k)return;
+  const nd=completedDay(k,id,now);if(nd)save('d-'+k,nd);
 }
 function adjustTimer(delta){
   const x=T();if(!x)return;

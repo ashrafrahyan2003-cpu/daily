@@ -109,9 +109,13 @@ public class MainActivity extends Activity {
     private String urlFor(Intent i) {
         if (BuildConfig.DEBUG && i != null && i.getStringExtra("url") != null) return i.getStringExtra("url");
         String act = i == null ? null : i.getStringExtra("timerAction");
-        if (act == null) return BASE;
-        if (act.equals("open")) return BASE + "?tab=focus";
-        return BASE + "?tab=focus&timerAction=" + Uri.encode(act);
+        if (act != null) {
+            if (act.equals("open")) return BASE + "?tab=focus";
+            return BASE + "?tab=focus&timerAction=" + Uri.encode(act);
+        }
+        String tab = i == null ? null : i.getStringExtra("tab");
+        if (tab != null) return BASE + "?tab=" + Uri.encode(tab);
+        return BASE;
     }
 
     @Override
@@ -140,6 +144,8 @@ public class MainActivity extends Activity {
         TimerStore.save(this, s);
         TimerNotifier.sync(this, s, false);
         AlarmScheduler.sync(this, s);
+        NowWidgetProvider.refreshAll(this);
+        AgendaWidgetProvider.refreshAll(this);
         if (s != null) requestNeededPermissions();
     }
 
@@ -244,6 +250,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String drainActions() {
             return TimerStore.drain(MainActivity.this);
+        }
+
+        /** Schedule snapshot for the home-screen widgets; pushed by the web app whenever its data changes. */
+        @JavascriptInterface
+        public void pushWidgetData(String json) {
+            if (json == null) return;
+            WidgetStore.save(MainActivity.this, json);
+            runOnUiThread(() -> {
+                NowWidgetProvider.refreshAll(MainActivity.this);
+                AgendaWidgetProvider.refreshAll(MainActivity.this);
+            });
         }
 
         @JavascriptInterface

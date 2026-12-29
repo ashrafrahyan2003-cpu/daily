@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Apple-style widget palette, light -->
+    <color name="w_surface">#FFFFFF</color>
+    <color name="w_ink">#000000</color>
+    <color name="w_ink2">#993C3C43</color>
+    <color name="w_red">#FF3B30</color>
+    <color name="w_fill">#F2F2F7</color>
+</resources>

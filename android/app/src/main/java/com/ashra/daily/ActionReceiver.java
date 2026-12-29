@@ -46,6 +46,8 @@ public class ActionReceiver extends BroadcastReceiver {
         android.util.Log.d("Daily", "saved state=" + (s == null ? "null" : s.toJson().toString()));
         TimerNotifier.sync(c, s, false);
         AlarmScheduler.sync(c, s);
+        NowWidgetProvider.refreshAll(c);
+        AgendaWidgetProvider.refreshAll(c);
         MainActivity a = MainActivity.alive;
         if (a == null || !a.deliverAction(act)) TimerStore.enqueue(c, act);
     }
