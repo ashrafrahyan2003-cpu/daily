@@ -82,8 +82,14 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
   return {ctx,page};
 }
 const readCache=page=>page.evaluate(()=>JSON.parse(localStorage.server));
-const goTab=(page,tab)=>page.click(`nav button[data-tab="${tab}"]`);
-
+const goTab=async(page,tab)=>{
+  const button=page.locator('nav [data-tab="'+tab+'"]');
+  if(['settings','focus','later','insights'].includes(tab)&&!await button.isVisible()){
+    await page.click('nav [data-tab="more"]');
+    await page.click('.optionRow[data-do="'+tab+'"]');
+  }else await button.click();
+};
+const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
 const browser=await chromium.launch();
 
 /* ---- T1: neutral defaults for a genuinely new user ---- */
@@ -93,21 +99,21 @@ const browser=await chromium.launch();
   ok('T1 heading is Today',/\bToday\b/.test(await page.textContent('.top h1')));
   ok('T1 no Day N',!/Day \d|Day 1/.test(body));
   ok('T1 no personal content',!/DPP|Networks|Security|Flight to HK|Kwark|HiPRO/.test(body));
-  ok('T1 empty timetable action',await page.isVisible('text=Add your first block'));
+  ok('T1 empty timetable action',await page.isVisible('text=Plan something'));
   ok('T1 empty food library action',await page.isVisible('text=Add food'));
   ok('T1 no goal prompt',!await page.isVisible('#goaladd')&&!await page.isVisible('#goalchip'));
   await goTab(page,'focus');
   const cats=await page.$$eval('[data-cat]',bs=>bs.map(b=>b.textContent.trim()));
   ok('T1 generic categories',JSON.stringify(cats)===JSON.stringify(['Study','Work','Personal']),cats.join(','));
   await goTab(page,'body');
-  await page.click('#bset summary');
+  await goTab(page,'settings');await page.click('#bset summary');
   ok('T1 targets unset',(await page.inputValue('#ck'))===''&&(await page.inputValue('#cp'))===''&&(await page.inputValue('#cg'))==='');
   await ctx.close();
 }
 
 {
   const {ctx,page}=await newPage(browser);
-  await page.click('#ttgo');
+  await expandDay(page);await page.click('#ttgo');
   await page.fill('#blockname','Review');
   await page.selectOption('#blockcat','work');
   await page.click('#blockform .pri');
@@ -121,7 +127,7 @@ const browser=await chromium.launch();
   const records=await readCache(page),item=records['d-'+today].food[0];
   ok('First food log and portion adjustment',item.k===100&&item.p===2.4);
   ok('New library preserves timetable',records.cfg.tt==='09:00 Review @work');
-  await page.click('[data-day="1"]');ok('Tomorrow heading',(await page.textContent('h1'))==='Tomorrow');
+  await page.click('[data-day="1"]');ok('Tomorrow heading',(await page.textContent('h1')).includes('Tomorrow'));
   await page.click('[data-day="1"]');ok('Full date heading',/^\w+,? \d+ \w+ \d{4}$/.test(await page.textContent('h1')));
   await ctx.close();
 }
@@ -205,7 +211,7 @@ const browser=await chromium.launch();
   ok('T5 no goal = no chip',(await mk(null))===null);
   // create via UI
   const {ctx,page}=await newPage(browser);
-  await goTab(page,'body');await page.click('#bset summary');await page.click('#goaladd');
+  await goTab(page,'body');await goTab(page,'settings');await page.click('#bset summary');await page.click('#goaladd');
   await page.fill('#gn','Marathon');
   await page.fill('#gd',addD(today,30));
   await page.click('#gf .btn.pri');
@@ -254,7 +260,7 @@ const browser=await chromium.launch();
   const cache={cfg:{cats:'Study'},['d-'+today]:{date:today,w:null,ticks:[],food:[{f:'Rice',g:500,k:1750,p:35},{f:'Chicken',g:150,k:201,p:34.5}]},goal:{name:'Trip',date:addD(today,18)}};
   const {ctx,page}=await newPage(browser,{cache});
   await goTab(page,'body');
-  await page.click('#bdata summary');
+  await goTab(page,'settings');await page.click('#bdata summary');
   const dl=await Promise.all([page.waitForEvent('download'),page.click('#expfood')]).then(([d])=>d);
   const txt=fs.readFileSync(await dl.path(),'utf8');
   ok('T8 daily total line',txt.includes('Daily total: 1,951 kcal · 70 g protein'),txt.split('\n').find(l=>l.includes('Daily total')));
@@ -269,7 +275,7 @@ const browser=await chromium.launch();
   const cache={cfg:{kcal:1950,cats:'DPP',foods:'Rice | 350 | 7',lastCat:'dpp',lastTgt:50}};
   const {ctx,page}=await newPage(browser,{cache});
   await goTab(page,'body');
-  await page.click('#bset summary');
+  await goTab(page,'settings');await page.click('#bset summary');
   await page.fill('#ck','2000');
   await page.click('#cfgf .btn.pri');
   const c=await readCache(page);
@@ -303,7 +309,7 @@ const browser=await chromium.launch();
   ok('T10 food entry edited',c['d-'+today].food[0].g===250,JSON.stringify(c['d-'+today].food));
   // category add via form
   await goTab(page,'focus');
-  await page.click('#fset summary');
+  await goTab(page,'settings');await page.click('#fset summary');
   await page.fill('#cnew','Reading');
   await page.click('#catform .btn');
   c=await readCache(page);
@@ -424,7 +430,7 @@ const browser=await chromium.launch();
   ok('Second tap selects another point',await page.getAttribute('.selected','data-point')===yesterday);
   await page.tap('#wfig',{position:{x:10,y:15}});
   ok('Tap blank chart to dismiss',!await page.isVisible('.wtip'));
-  await page.click('#bset summary');
+  await goTab(page,'settings');await page.click('#bset summary');
   for(const unit of ['lb','kg','lb']){
     await page.selectOption('#cunit',unit);await page.click('#cfgf .pri');
   }
@@ -441,7 +447,7 @@ const browser=await chromium.launch();
     'l-1':{t:'Book',at:new Date().toISOString()},'m-1':{date:today,at:'12',drive:'file',path:'test/1.jpg',cap:'Pear'}};
   const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:{width:390,height:844}});
   ok('Tomorrow goal reads naturally',(await page.textContent('#goalchip')).includes('tomorrow'));
-  await goTab(page,'body');await page.click('#bdata summary');
+  await goTab(page,'body');await goTab(page,'settings');await page.click('#bdata summary');
   await page.evaluate(()=>{
     navigator.canShare=()=>true;
     navigator.share=async({files})=>{window.shared=await files[0].text()};
@@ -462,7 +468,7 @@ const browser=await chromium.launch();
   ok('Failed mobile share offers readable fallback',await page.isVisible('#exporttext'));
   await ctx.close();
   const next=await newPage(browser);
-  await goTab(next.page,'body');await next.page.click('#bdata summary');
+  await goTab(next.page,'body');await goTab(next.page,'settings');await next.page.click('#bdata summary');
   await next.page.fill('#impt',backup);await next.page.click('#imp');
   const restored=await readCache(next.page);
   ok('JSON round trip preserves complete record set',JSON.stringify(restored)===JSON.stringify(saved));
@@ -530,16 +536,16 @@ for(const native of [true,false]){
     ['d-'+today]:{date:today,w:75,food:[{f:'Apple',g:100,k:50,p:.3}]}};
   const {ctx,page}=await newPage(browser,{cache,viewport:{width:1440,height:940}});
   const bounds=s=>page.locator(s).first().boundingBox();
-  const journal=await bounds('.endday'),plan=await bounds('.today-plan .card'),food=await bounds('#foodcard');
-  ok('Wide Today stacks the journal below the timetable',journal.x===plan.x&&journal.y>=plan.y+plan.height&&food.x>journal.x);
+  const journal=await bounds('.endday'),plan=await bounds('.today-plan'),food=await bounds('#foodcard');
+  ok('Wide Today pairs the journal and weight with food below Now',journal.x>food.x&&food.y>=plan.y+plan.height-1);
   const copy=await bounds('#copyy'),all=await bounds('#all-food');
   ok('Desktop food actions share a row',Math.abs(copy.y-all.y)<5);
   await page.fill('#journal','Draft across sizes');
   await page.setViewportSize({width:800,height:940});
-  await page.waitForSelector('.today-health .endday');
+  await page.waitForSelector('.today-review .endday');
   ok('Narrow Today restores the original order',(await bounds('.endday')).y>(await bounds('#foodcard')).y);
   await page.setViewportSize({width:1440,height:940});
-  await page.waitForSelector('.today-plan .endday');
+  await page.waitForSelector('.today-review .endday');
   ok('Resizing preserves a single journal and its draft',await page.locator('#journal').count()===1&&await page.inputValue('#journal')==='Draft across sizes');
   await goTab(page,'body');
   const w=await bounds('#wfig'),c=await bounds('#calplot');
@@ -719,28 +725,85 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
     ok('Service worker reloads cached app and journal offline',await page.inputValue('#journal')==='A cached note');
   }finally{await ctx.close();server.close()}
 }
+/* The combined Today and Calendar use a single day document. */
+{
+  const id='d-'+today,previous=addD(today,-1),task=(k,title,at,date=today,cat='Study')=>{
+    const v={date,title,at,cat,len:35,fixed:false,flag:false,step:'Read the question'};
+    return {...v,id:k,history:[{...v,type:'created',when:null}]};
+  };
+  const old=task('old','Notes',540,previous,'Algebra');
+  old.done=at(previous,'10:10');
+  const cache={cfg:{cats:'Study, Work, Personal',organizer:{algebra:{label:'Algebra',parent:'study',archived:true}},foods:'Rice | 350 | 7'},
+    [id]:{date:today,plan:[task('any','Start here',null)],food:[{f:'Rice',g:100,k:350,p:7}],journal:'Keep',w:81,unknown:true},
+    ['d-'+previous]:{date:previous,plan:[old],ticks:['old']},
+    's-past':{cat:'algebra',date:previous,start:at(previous,'09:20'),mins:30,task:'old'},
+    's-other':{cat:'networks',date:previous,start:at(previous,'15:00'),mins:10},
+    'l-test':{t:'Buy milk',at:new Date().toISOString(),desc:'After work'}};
+  const {ctx,page}=await newPage(browser,{viewport:{width:360,height:800},touch:true,cache,actions:[{action:'ignored'}]});
+  await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+  const cal=page.frameLocator('#calendarFrame'),navs=await page.locator('#nav [data-tab]:visible').allTextContents();
+  ok('Single mobile dock with the five destinations',navs.join(',')==='Today,Calendar,Body,Memories,More');
+  const top=await page.locator('.homeTop').boundingBox(),food=await page.locator('#foodcard').boundingBox();
+  ok('Old Android wrapper gets safe padding, immediate task and inline food',top.y>=36&&food.y>500&&food.y<800&&await page.isVisible('.nextTask [data-start]'));
+  await goTab(page,'calendar');await cal.locator('.phoneTools [data-cmd=panel]').click();
+  const sheet=await cal.locator('aside').boundingBox();
+  ok('Filter sheet overlays without squeezing the calendar',sheet.width>=355&&(await cal.locator('main').boundingBox()).width>=355);
+  ok('No permanent counter or historical categories in filters',await cal.locator('aside .count,aside [data-id=Algebra],aside [data-id=networks]').count()===0);
+  await goTab(page,'insights');await cal.locator('[data-id=Month]').filter({visible:true}).first().click();
+  await cal.locator('.periodRange [data-id=Year]').click();
+  ok('Year rolls days up to twelve bars',await cal.locator('#chart button').count()===12);
+  await cal.locator('.periodRange [data-id=Custom]').click();
+  await cal.locator('#choosePeriod [name=from]').fill(previous);await cal.locator('#choosePeriod [name=through]').fill(today);
+  await cal.locator('#choosePeriod .primary').click();
+  await cal.locator('#chart button').first().click();
+  ok('Custom range scrubs to the correct focus value',await cal.locator('#chart button').count()===2&&(await cal.locator('#summary').textContent()).includes('40m'));
+  await cal.locator('.mapMode [data-id=Done]').click();
+  ok('Twelve week consistency view',await cal.locator('.weeks .heatCell').count()===84);
+  await cal.locator('.stats [data-cmd=export]').click();await cal.locator('#exportForm .primary').click();
+  const result=JSON.parse((await cal.locator('#output').inputValue()).split('\n')[1]),p=result.stats.behavior;
+  ok('Export separates estimates, unknown starts and recoveries',p.estimates.length===1&&p.estimates[0].focused===30&&p.starts.medianDelayMinutes===20&&p.recovery.recovered===1&&result.stats.total.plan===35);
+  ok('Archived subjects roll up under Study',p.focusBySubject.some(x=>x.archived&&x.parent==='Study'&&x.ms===1800000));
+  await cal.locator('#modal [data-cmd=close]').first().click();
+  ok('Reading multiple views never modifies records',JSON.stringify(await readCache(page))===JSON.stringify(cache));
+  await goTab(page,'settings');await page.click('#org summary');await page.click('#archived summary');await page.click('[data-archive=algebra]');
+  await goTab(page,'calendar');await cal.locator('.phoneTools [data-cmd=panel]').click();
+  ok('Restored subject is immediately available',await cal.locator('aside [data-id=Algebra]').isVisible());
+  await goTab(page,'today');await page.click('.nextTask [data-start]');
+  ok('One tap starts a linked timer without leaving Today',await page.isVisible('.liveClock')&&(await readCache(page)).timer?.task==='any');
+  await page.click('#finishDone');await page.waitForSelector('.openHour');
+  await goTab(page,'later');await page.click('[data-schedule]');await page.click('#scheduleIdea .pri');
+  ok('Scheduling removes the unscheduled row',!await page.isVisible('[data-schedule]'));
+  await goTab(page,'today');await expandDay(page);await page.click('[data-do=templates]');
+  await page.fill('#templateForm textarea','14:15 Study group @study');await page.click('#applyTemplate');
+  await page.click('[data-do=templates]');await page.fill('#templateForm textarea','14:15 Study group @study');await page.click('#applyTemplate');
+  const current=await readCache(page),doc=current[id];
+  ok('Scheduling and repeated templates preserve completion and avoid duplicates',doc.plan.length===3&&doc.ticks.includes('any')&&doc.plan.some(x=>x.id===current['l-test'].scheduled&&x.title==='Buy milk'));
+  ok('Existing data and unknown fields survive all new actions',doc.w===81&&doc.journal==='Keep'&&doc.unknown&&JSON.stringify(doc.food)===JSON.stringify(cache[id].food)&&JSON.stringify(current['s-past'])===JSON.stringify(cache['s-past']));
+  await ctx.close();
+}
 /* Calendar V4 uses the same Daily account, schedule, focus and journal. */
 for(const width of [390,1440]){
   const mobile=width<500,id='d-'+today,cache={cfg:{cats:'Study, Work, Personal',tt:'08:15 Read @study\n09:30 Gym ~'},[id]:{date:today,w:81,food:[{f:'Rice',g:50,k:170,p:3}],journal:'First',extra:42,ticks:['read']}};
   const {ctx,page}=await newPage(browser,{viewport:{width,height:880},touch:mobile,cache});
   const cal=page.frameLocator('#calendarFrame'),cmd=k=>'[data-cmd="'+k+'"]',click=sel=>cal.locator(sel).first().click();
-  const back=()=>click(mobile?'.homeBack':'.brand [data-cmd=home]');
-  const section=name=>click((mobile?'main':'aside')+' .sectionNav [data-id="'+name+'"]');
+  const back=()=>goTab(page,'today');
+  const section=name=>goTab(page,name.toLowerCase());
   const get=()=>page.evaluate(()=>window.DailyCalendar.read());
   await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
   ok('V4 starts without writing sample data or migrating records',!await page.evaluate(()=>window.writes)&&JSON.stringify(await readCache(page))===JSON.stringify(cache));
   ok('V4 reads old completed tasks and categories',(await get()).items.some(x=>x.title==='Read'&&x.done&&x.cat==='Study'));
-  await page.click('#aiin');
+  await expandDay(page);await page.click('#aiin');
   await page.fill('#ait','DAILY-CALENDAR\nmode: merge\ndate: '+today+'\n10:00-10:45 | TASK | Review notes | @study !important\nstep: Open slides\nANYTIME | TASK | Call Sam | @social\ndate: '+addD(today,-1)+'\n12:00-13:00 | EVENT | Lunch | @personal\nEND-CALENDAR');
   await page.click('#aiapply');await click(cmd('preview'));await click(cmd('apply'));
-  await section('Now');
+  await back();await page.click('#openSchedule');await click(mobile?'.phoneTools [data-cmd=panel]':'.opener');
   await click(cmd('note'));ok('End of day is visible in Calendar',await cal.locator('#reflection').inputValue()==='First');
   await cal.locator('#reflection').fill('Together');await click(cmd('saveNote'));
   const task=(await get()).items.find(x=>x.title==='Review notes');
+  if(!mobile)await click('aside [data-cmd=panel]');
   await click(cmd('start')+'[data-id="'+task.id+'"]');
   await cal.locator('.timer').waitFor();
   await back();
-  ok('Calendar plan, step, anytime and journal reach Today',await page.isVisible('#sessionStrip')&&(await page.textContent('.tt')).includes('Open slides')&&(await page.textContent('.tt')).includes('Anytime')&&await page.inputValue('#journal')==='Together');
+  ok('Calendar plan, step, anytime and journal reach Today',await page.isVisible('.nextTask .liveClock')&&(await page.textContent('.tt')).includes('Open slides')&&(await page.textContent('.tt')).includes('Anytime')&&await page.inputValue('#journal')==='Together');
   await goTab(page,'focus');await page.click('#tpause');
   let state=await readCache(page);
   ok('One active target paused by Focus',state.timer?.paused&&state.timer.tgt===45&&state.timer.task===task.id);
@@ -748,8 +811,8 @@ for(const width of [390,1440]){
   state=await readCache(page);
   const logs=Object.keys(state).filter(k=>k.startsWith('s-'));
   ok('One finished session with pauses excluded',!state.timer&&logs.length===1&&state[logs[0]].segments.length===2&&state[id].ticks.includes(task.id));
-  await goTab(page,'today');await page.click('[data-tick="'+task.id+'"]');
-  await page.click('[data-start][data-task="'+task.id+'"]');
+  await goTab(page,'today');await expandDay(page);await page.click('.tt [data-tick="'+task.id+'"]');
+  await page.click('.tt [data-start][data-task="'+task.id+'"]');
   await goTab(page,'calendar');await click('.timer '+cmd('finishMenu'));await click(cmd('finishDone'));
   await back();await goTab(page,'today');
   ok('Today starts and Calendar closes the same focus session',!(await readCache(page)).timer&&await page.getAttribute('[data-tick="'+task.id+'"]','aria-pressed')==='true');

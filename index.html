@@ -341,6 +341,125 @@ nav button{color:var(--ink)}nav button svg,nav button[aria-current=true] svg{col
 #sessionStrip b{font-variant-numeric:tabular-nums}
 @media(max-width:450px){.tt li,.tt.clock12 li{gap:5px}.card{padding:15px}.tt .row{gap:5px}.tt .play{padding:5px 8px}.tt .t{font-size:13px}.tt .l{font-size:14px}.top .sub{font-size:14px}.tot div{padding:9px}}
 
+/* A single navigation shell, including inside the calendar. */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--rail:clamp(228px,18.3vw,280px);--dock:0px}
+:root.legacyShell{--safe-top:max(env(safe-area-inset-top,0px),36px);--safe-bottom:max(env(safe-area-inset-bottom,0px),24px)}
+:root.nativeSafe{--safe-top:0px;--safe-bottom:0px}
+html{scroll-padding-bottom:calc(var(--dock) + 72px);scroll-padding-top:var(--safe-top)}
+body{--action:#e33432}
+main{padding-top:calc(20px + var(--safe-top));padding-bottom:calc(100px + var(--dock))}
+.onlyReader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#nav button{min-height:44px}
+#nav [data-tab=more]{display:none}
+#nav [data-tab=settings]{margin-top:auto}
+#nav [data-tab=more] svg{stroke-width:3.6}
+#nav #appearance{margin-top:0}
+#nav{z-index:31}
+.calendarOpen .app{display:grid;min-height:0}
+.calendarOpen #main{display:none}
+#calendarFrame{left:var(--rail);top:var(--safe-top);width:calc(100% - var(--rail));height:calc(100dvh - var(--safe-top) - var(--dock) - var(--safe-bottom))}
+.sheet{top:var(--safe-top);bottom:var(--safe-bottom)}
+.sheet .pane{max-height:95%}
+.viewer .bar{top:calc(10px + var(--safe-top))}
+.viewer{padding-bottom:var(--safe-bottom)}
+.toast{bottom:calc(25px + var(--dock) + var(--safe-bottom));max-width:90%;width:max-content}
+.homeTop{margin:0 0 16px;flex-wrap:nowrap;gap:3px}
+.homeTop h1{font-size:clamp(18px,2.4vw,27px);line-height:1.2;letter-spacing:-.04em}
+.homeTop .daynav{gap:0;flex-wrap:nowrap}
+.homeTop button{min-width:44px;min-height:44px;font-size:25px;color:var(--acc);border-radius:24px}
+.homeTop button[data-day="0"]{font-size:15px}
+.homeTop button:hover{background:var(--s2)}
+.today-plan,.logGrid,.options{width:min(100%,780px);margin-inline:auto}
+.today-plan{padding-bottom:24px}
+.today-plan.front{min-height:calc(min(82svh,740px) - var(--safe-top));display:flex;flex-direction:column}
+.nextTask{--tone:color-mix(in srgb,var(--category) 72%,var(--ink));padding:20px clamp(18px,3vw,34px) 25px;border:1px solid color-mix(in srgb,var(--category) 24%,var(--bg));border-radius:24px;background:color-mix(in srgb,var(--category) 9%,var(--bg))}
+.dark .nextTask{background:color-mix(in srgb,var(--category) 15%,var(--bg));--tone:color-mix(in srgb,var(--category) 55%,white)}
+.rowLabel,.planLinks,.laterRow,.optionRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rowLabel{font-size:15px;color:var(--tone);font-weight:600;overflow-wrap:anywhere}
+.rowLabel button{letter-spacing:2px;min-width:44px;min-height:44px;margin:-8px -9px -8px 0}
+.nextTask h2,.openHour h2{font-size:clamp(32px,4.6vw,48px);font-weight:695;letter-spacing:-.045em;line-height:1.09;margin:13px 0 8px;overflow-wrap:anywhere}
+.nextTask .when,.openHour p{font-size:15px;color:var(--mut)}
+.nextTask p{font-size:17px;line-height:1.48;max-width:42ch;margin:17px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.nextTask .row{margin-top:24px;gap:10px}
+.nextTask .btn,.openHour .btn{display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;min-height:46px;padding:0 20px;font-weight:600;background:var(--s1)}
+.nextTask .btn.pri,.openHour .btn.pri{background:var(--action);color:white}
+.openHour{display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:56px 10px;flex:1}
+.openHour h2{max-width:12ch;margin:0 auto 28px}
+.openHour .btn.ghost{background:none;margin-top:8px}
+.upcoming{margin-top:32px}
+.upcoming h3{font-size:19px;letter-spacing:-.025em;margin-bottom:8px}
+.upcoming button{display:grid;width:100%;min-height:52px;align-items:center;grid-template-columns:78px 1fr 16px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+.upcoming time,.upcoming i{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+.upcoming i{text-align:right;font-size:21px;font-style:normal}
+.planLinks{margin-top:10px;flex-wrap:wrap;gap:0 12px}
+.planLinks button,.laterRow button,.planTools button,#missed summary,#fullPlan summary{min-height:44px;color:var(--acc);display:flex;align-items:center;font-size:14px;gap:7px}
+#fullPlan summary,#missed summary{color:var(--mut);justify-content:flex-start;cursor:pointer;font-weight:450}
+#fullPlan summary:after,#missed summary:after{content:'⌄';padding-bottom:5px}
+#fullPlan[open] summary:after,#missed[open] summary:after{transform:rotate(180deg)}
+#missed{margin:10px 0 0}
+#goalchip{align-self:flex-start;margin:10px 0}
+.laterRow button:first-child{text-align:left;overflow-wrap:anywhere}
+.planTools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tt .tick,.tt button.play{min-height:40px;min-width:40px}
+.logGrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1120px){
+ .logGrid{width:min(100%,1080px);grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);align-items:start}
+ .today-review .card:first-child{margin-top:0}
+}
+#nav .navdate{flex-shrink:0}
+#nav .brand{min-height:64px}
+#addSubject select{font-size:14px}
+#addSubject [name=name]{flex-basis:100%}
+body:has(.front .liveClock) #sessionDock{display:none}
+body.homeScrolled:has(.front .liveClock) #sessionDock{display:block}
+.today-health #foodcard{margin-top:0}
+.options .card summary{min-height:40px;line-height:1.4;padding:9px 0}
+.options .card{padding:10px 18px}
+.options .card:first-of-type{padding-block:18px}
+.options .card h2{font-size:17px}
+.options .card details[open]{padding-bottom:10px}
+.options .card details>.row,.options form,.options label,.sheet form label{margin:14px 0}
+.options .btn,.options input,.options select,.options .seg button{min-height:44px}
+.groupChoice{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 76px;align-items:center;gap:5px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+.groupChoice button.btn{padding:0 2px;font-size:13px}
+.groupChoice select{font-size:14px;padding-inline:5px}
+.subject{padding-left:16px}
+#addSubject input,#addSubject select{flex:1;min-width:128px}
+.optionList{border:1px solid var(--line);border-radius:20px;padding:0 16px;background:var(--s1)}
+.optionRow{min-height:78px;font-size:21px;color:var(--mut);width:100%;gap:16px;text-align:left}
+.optionRow svg{color:var(--acc);width:23px;height:23px}
+.optionRow span{flex:1;color:var(--ink);font-weight:600;font-size:17px}
+.optionRow small{display:block;color:var(--mut);font-weight:400;font-size:14px}
+.optionRow+.optionRow{border-top:1px solid var(--line)}
+.ll li:has([data-schedule]){grid-template-columns:30px 1fr auto 30px;gap:8px;align-items:center}
+.ll .daylink{min-height:44px}
+#sessionDock{position:fixed;left:var(--rail);right:0;bottom:calc(10px + var(--dock) + var(--safe-bottom));z-index:24;pointer-events:none}
+#sessionStrip{width:min(560px,calc(100% - 24px));margin:auto;box-shadow:0 4px 18px #12131918;border:1px solid var(--line);background:var(--s1);pointer-events:auto;padding:5px 16px;gap:10px}
+#sessionStrip button{min-height:44px}
+#sessionStrip button:first-child{color:var(--ink)}
+.hasFocus main{padding-bottom:calc(168px + var(--dock))}
+@media(min-width:860px){#nav{height:100dvh;overflow:auto;padding-top:var(--safe-top);padding-bottom:calc(12px + var(--safe-bottom))}#nav button{flex-shrink:0}}
+@media(max-width:859px){
+ :root{--rail:0px;--dock:78px}
+ #nav{bottom:calc(9px + var(--safe-bottom));gap:1px}
+ #nav [data-tab=focus],#nav [data-tab=settings],#nav [data-tab=later],#nav [data-tab=insights]{display:none}
+ #nav [data-tab=more]{display:flex}
+ #nav button{min-height:50px;font-weight:550;font-size:clamp(10px,2.9vw,12px);gap:3px}
+ #nav [data-tab=calendar]{flex:1.14}
+ #nav [data-tab=mem]{flex:1.28}
+ #nav button[aria-current=true] svg{color:inherit}
+ main{padding-top:calc(10px + var(--safe-top));padding-bottom:calc(110px + var(--safe-bottom))}
+ .today-plan.front{min-height:calc(100svh - var(--safe-top) - var(--safe-bottom) - 154px);padding-bottom:22px}
+ .nextTask{padding:18px 17px 21px}
+ .nextTask p{font-size:16px}
+ .nextTask h2{font-size:clamp(30px,8.5vw,36px)}
+ .nextTask .btn{padding-inline:15px;font-size:15px}
+ .upcoming{margin-top:26px}
+ .homeTop{margin-bottom:20px}
+ #sessionDock{bottom:calc(var(--dock) + var(--safe-bottom))}
+ .options .card{padding-inline:13px}
+}
+@media(max-width:360px){.homeTop h1{font-size:16px}.nextTask .btn{padding-inline:12px;font-size:14px}.nextTask .row{gap:6px}.homeTop .daynav button{min-width:40px}}
 </style>
 
 </head><body>
@@ -353,11 +472,15 @@ nav button{color:var(--ink)}nav button svg,nav button[aria-current=true] svg{col
     <button data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 5-7 4 4"/></svg>Body</button>
     <button data-tab="mem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-4-9 8"/></svg>Memories</button>
     <button data-tab="later"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Later</button>
+    <button data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-6m8 6V4m8 16V9"/></svg>Insights</button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6m4 0h6M4 18h10m4 0h2M4 12h2m4 0h10M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Settings</button>
+    <button data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h.2M12 12h.2M20 12h.2"/></svg>More</button>
     <button id="appearance" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>Appearance</button>
   </nav>
   <main id="main"><p class="mut">Loading…</p></main>
 </div>
 <iframe id="calendarFrame" title="Daily Calendar" inert></iframe>
+<div id="sessionDock"></div>
 <div id="layer"></div>
 
 <script src="supabase.js"></script>
@@ -375,8 +498,20 @@ const fmtD=k=>{const d=parseD(k);return WD[d.getDay()]+' '+d.getDate()+' '+MON[d
 const r0=n=>Math.round(n);
 const PAL=['var(--green)','var(--blue)','var(--acc)','#c9a0ff','#ffd166','#7ee0d3'];
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-const cats=()=>{const o=Object.create(null);String(cfg().cats||'').split(',').map(x=>x.trim()).filter(Boolean).forEach((n,i)=>{o[slug(n)]={n,c:PAL[i%PAL.length]}});return o};
-const catOf=k=>cats()[k]||{n:cfg().oldCats?.[k]||k,c:'var(--mut)'};
+const cats=()=>{
+  const o=Object.create(null),prefs=cfg().organizer||{};
+  const names=[...String(cfg().cats||'').split(','),...Object.keys(get('calendar-colors')||{}).filter(n=>get('calendar-colors')[n]!=='#008fa8'),...Object.values(prefs).map(v=>v.label||'')];
+  for(let n of names){
+    n=n.trim();const key=slug(n),pref=prefs[key];
+    if(!key||pref?.archived||prefs[pref?.parent]?.archived)continue;
+    o[key]={n,c:categoryHue(n)}
+  }
+  if(!Object.keys(o).length){
+    for(const n of calendarDefaults)if(!prefs[slug(n)]?.archived)o[slug(n)]={n,c:categoryHue(n)}
+  }
+  return o
+};
+const catOf=k=>cats()[k]||{n:cfg().organizer?.[k]?.label||cfg().oldCats?.[k]||calendarDefaults.find(n=>slug(n)===k)||k,c:k?categoryHue(String(k)):'var(--mut)'};
 
 const S={docs:{},tab:'today',day:dk(new Date()),food:null,mode:'pending',uid:null,note:'',lf:{mod:'',score:'',pass:'PASS',weak:'',next:''},cat:null,tgt:null,vi:-1,wsel:null,whov:null,fsetOpen:false,bsetOpen:false,blibOpen:false,bdataOpen:false};
 const get=id=>S.docs[id];
@@ -575,7 +710,7 @@ function start(uid){
   }
   const qp=new URLSearchParams(location.search),qt=qp.get('tab');
   launchAction=qp.get('timerAction');
-  if(qt)S.tab=qt;
+  if(tabs.includes(qt)){S.tab=qt;if(isPlanner())calendarJump={insights:qt==='insights'}}
   if(launchAction||qt)history.replaceState(null,'','./');
   render();
   if(ready)startBridge();
@@ -897,17 +1032,106 @@ function endDayCard(k,D,td){
   return k<td&&!D.journal?`<details class="card endday"><summary>End of day: no entry</summary><div style="display:grid;gap:12px;margin-top:12px">${fields}</div></details>`:`<section class="card endday"><h2>End of day</h2><div style="display:grid;gap:12px">${fields}</div></section>`;
 }
 const wideToday=matchMedia('(min-width:1000px)');
-function placeJournal(){
-  const journal=$('.endday'),column=$(wideToday.matches?'.today-plan':'.today-health');
-  if(!column||!journal||column===journal.parentElement)return;
-  // Keep the existing form and any unsaved input when a window is resized.
-  if(column.moveBefore)column.moveBefore(journal,null);
-  else column.append(journal);
+/* Today is a view of the same entries that Calendar owns. */
+const tabs=['today','calendar','focus','body','mem','later','more','insights','settings'];
+const isPlanner=()=>S.tab==='calendar'||S.tab==='insights';
+let homeY=0,expandedPlan=false,earlierOpen=false;
+function switchTab(tab,jump){
+  if(!tabs.includes(tab))return;
+  const from=S.tab;
+  if(from==='today')homeY=scrollY;
+  if(tab==='today'){
+    if(from==='today'||S.day!==dk(new Date())){homeY=0;expandedPlan=false;earlierOpen=false}
+    S.day=dk(new Date());resumeFood();
+  }
+  if(tab==='calendar'||tab==='insights'){
+    if(!isPlanner()){calendarReturn=from;calendarScroll=scrollY}
+    calendarJump={...jump,insights:tab==='insights'};
+  }
+  S.tab=tab;
+  render();
+  window.scrollTo(0,tab==='today'?homeY:0);
+  if(tab==='later'&&matchMedia('(pointer:fine)').matches)$('#lt')?.focus();
 }
-wideToday.addEventListener('change',placeJournal);
+function renderNav(){
+  const phone=matchMedia('(max-width:859px)').matches;
+  for(const b of document.querySelectorAll('#nav [data-tab]')){
+    const selected=b.dataset.tab===S.tab||phone&&b.dataset.tab==='more'&&['settings','later','focus','insights'].includes(S.tab);
+    b.setAttribute('aria-current',String(selected));
+  }
+}
+function nextTitle(k){
+  return parseD(k).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+}
+const actionIcon=(d,size=20)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+const playMark='<svg width="14" height="14" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1Q2 0 3 .6L11 5.4Q12 6 11 6.6L3 11.4Q2 12 2 11Z"/></svg>';
+const dayActions=()=>`<div class="planTools"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><button class="btn" data-do="plan">＋ Add task</button><button class="btn ghost" data-do="templates">Templates</button><button class="btn ghost" data-do="log">Log past activity</button></div>`;
+function currentDay(k,items,first,rows){
+  const td=dk(new Date()),isToday=k===td,r=isToday?T():null;
+  const now=new Date(),minute=now.getHours()*60+now.getMinutes();
+  const schedule=dayPlan(k).filter(x=>!x.removed).sort((a,b)=>(a.at??1500)-(b.at??1500));
+  const open=schedule.filter(x=>!x.fixed&&!x.done);
+  const missed=isToday?open.filter(x=>x.at!=null&&x.at+x.len<=minute&&x.id!==r?.task):[];
+  const eligible=open.filter(x=>!missed.includes(x));
+  const active=eligible.find(x=>x.at!=null&&x.at<=minute);
+  const event=schedule.find(x=>x.fixed&&x.attendance?.status!=='missed'&&!x.legacy&&(x.allDay||x.at!=null&&x.at<=minute&&x.at+x.len>minute));
+  const linked=r?.task&&schedule.find(x=>x.id===r.task);
+  const upcomingTask=eligible.find(x=>x.at!=null),upcomingEvent=schedule.find(x=>x.fixed&&!x.legacy&&x.at>minute&&x.attendance?.status!=='missed');
+  const task=r?linked:active||event||eligible.find(x=>x.at==null)||(upcomingEvent&&(!upcomingTask||upcomingEvent.at<upcomingTask.at)?upcomingEvent:upcomingTask);
+  const future=schedule.filter(x=>!x.done&&x.at!=null&&x.at>minute&&x!==task&&x.attendance?.status!=='missed'&&!(x.legacy&&x.fixed&&/^free$/i.test(x.title))).slice(0,2);
+  const time=x=>x.allDay?'All day':x.at==null?'Anytime':fmtT(atTime(k,dayClock(x.at)));
+  const cat=r?categoryName(r.cat):task?.cat||'Personal',tint=categoryHue(cat);
+  const range=task?time(task)+(task.at!=null&&!task.legacy?' – '+fmtT(atTime(k,dayClock(task.at+task.len))):''):'';
+  const step=task?.step||(!r&&task===open[0]?first:'');
+  const label=r?(r.paused?'Paused':'Focusing'):task?.at>minute?'Up next':'Now';
+  let hero='';
+  if(r||task){
+    const row=items.find(y=>y.task===task?.id);
+    const controls=r?`<button class="btn pri" data-do="pause">${r.paused?'Resume':'Pause'}</button><button class="btn" data-do="finish">Finish</button>${linked&&!linked.fixed?'<button class="btn" id="finishDone">Finish & complete</button>':''}`:
+      task.fixed?'<button class="btn pri" data-do="event" data-id="'+esc(task.id)+'">Event details</button>':
+      `<button class="btn pri" data-start="${esc(slug(cat)||'personal')}" data-task="${esc(task.id)}" data-now="true">${playMark} Start focus</button>
+       <button class="btn" data-tick="${esc(row?.id||task.id)}" data-task="${esc(task.id)}">${actionIcon('M4 12l5 5L20 6',17)} Done</button>`;
+    hero=`<section class="nextTask" style="--category:${tint}">
+    <div class="rowLabel"><span>${label} · ${esc(cat)}</span><button aria-label="${r?'Open focus session':'Edit task'}" data-do="${r?'focus':'edit'}" data-id="${esc(task?.id)}">•••</button></div>
+    <h2>${esc(r?.title||task?.title||cat)}</h2>
+    <div class="when">${r?'<span class="liveClock num">'+clk(elapsed(r))+'</span> · '+r.tgt+' min target':range}</div>
+    ${step?'<p>'+esc(step)+'</p>':''}<div class="row">${controls}</div></section>`;
+  }else{
+    hero=`<section class="openHour"><h2>${future.length&&future[0].at<minute+60?'Free until '+time(future[0]):'Your next hour is open.'}</h2>
+    ${first&&!schedule.length?'<p>'+esc(first)+'</p>':''}<button class="btn pri" data-do="plan">＋ Plan something</button><button class="btn ghost" data-do="quick">Start a focus session</button></section>`;
+  }
+  const earlier=missed.length?`<details id="missed" ${earlierOpen?'open':''}><summary>Earlier today · ${missed.length} unfinished</summary>
+    ${missed.map(x=>`<div class="laterRow"><button data-do="edit" data-id="${esc(x.id)}">${time(x)} · ${esc(x.title)}</button>${!r?`<button class="btn" data-start="${esc(slug(x.cat))}" data-task="${esc(x.id)}" data-now="true">Start</button>`:''}</div>`).join('')}</details>`:'';
+  const upcoming=future.length?`<div class="upcoming"><h3>Up next</h3>${future.map(x=>`<button data-do="edit" data-id="${esc(x.id)}"><time>${time(x)}</time><span>${esc(x.title)}</span><i>›</i></button>`).join('')}</div>`:'';
+  const header=`<div class="top homeTop"><h1>${isToday?'<span class="onlyReader">Today </span>'+esc(nextTitle(k)):esc(dayHead(k))}</h1>
+   <div class="daynav"><button data-day="-1" aria-label="Previous day">‹</button>${isToday?'':'<button data-day="0">Today</button>'}<button data-day="1" aria-label="Next day">›</button></div></div>`;
+  return `<div class="today-plan${isToday?' front':''}">${header}${isToday?hero+earlier+upcoming:''}
+   <div class="planLinks"><button id="openSchedule">${isToday?'View today’s plan':'Open in Calendar'} ›</button>
+   ${isToday&&!r&&task?'<button data-do="quick">'+playMark+' Quick focus</button>':''}</div>
+   <details id="fullPlan" ${expandedPlan||!isToday?'open':''}><summary>${isToday?'All tasks & tools':'Day plan & tools'}</summary>
+    ${dayActions()}${rows?`<ul class="tt${cfg().time==='12'?' clock12':''}">${rows}</ul>`:'<button class="btn" id="ttgo">Add your first block</button>'}
+    ${day(k).tt&&!day(k).plan?'<button class="btn ghost" id="ttdef">Use my default timetable for this day</button>':''}
+   </details>${isToday?goalChip():''}</div>`;
+}
+function updateDock(){
+  const hero=$('.front .nextTask');document.body.classList.toggle('homeScrolled',!!hero&&hero.getBoundingClientRect().bottom<=60)
+}
+window.addEventListener('scroll',updateDock,{passive:true});
+function timerStrip(){
+  const t=T();
+  $('#sessionDock').innerHTML=!t||S.tab==='focus'||isPlanner()?'':`<div id="sessionStrip">
+    <button id="backFocus" aria-label="Open focus session">${esc(t.title||catOf(t.cat).n)}</button>
+    <b id="stripClock">${clk(elapsed(t))}</b><button id="tpause">${t.paused?'Resume':'Pause'}</button><button id="tfin">Finish</button></div>`;
+  document.body.classList.toggle('hasFocus',!!t);
+}
+function morePage(){
+  const entries=[['focus','Focus','Timer and sessions'],['insights','Insights','Focus, plans and execution'],['later','Later','Unscheduled ideas and tasks'],['settings','Settings','Preferences, subjects and account']];
+  return `<div class="options"><div class="top"><h1>More</h1></div><div class="optionList">${entries.map(([key,label,sub])=>`<button class="optionRow" data-do="${key}">${$('#nav [data-tab='+key+'] svg').outerHTML}<span>${label}<small>${sub}</small></span>›</button>`).join('')}</div>
+  <div class="planTools"><button class="btn" data-do="quick">${playMark} Quick focus</button><button class="btn" data-do="backlog">Review unfinished</button></div></div>`;
+}
 function vToday(){
   const k=S.day,D=day(k),td=dk(new Date()),isT=k===td,items=tt(k),nb=isT?nowBlock():null,curI=nb?items.findIndex(x=>x.t===nb.t&&x.lab===nb.lab):-1;
-  const sc=scoreOf(k);
+
   const rows=items.map((x,xi)=>{const on=(D.ticks||[]).includes(x.id);return`<li class="${x.free?'free':''}${xi===curI?' now':''}${on?' done':''}"><span class="t num">${x.t.includes(':')?fmtT(atTime(k,x.t)):x.t}</span><span><span class="l">${x.flag?'★ ':''}${esc(x.lab)}</span>${x.step?`<br><span class="k">${esc(x.step)}</span>`:''}${x.cat?`<br><span class="k">${esc(x.calendarCat||catOf(x.cat).n)} focus</span>`:''}</span><span class="row">${x.cat&&!x.free&&!on&&isT&&!timerRunning()?`<button class="play" data-start="${esc(x.cat)}" data-task="${esc(x.task)}">Start</button>`:''}${x.free?eventControl(k,x):`<button class="tick" aria-pressed="${on}" data-tick="${esc(x.id)}" data-task="${esc(x.task)}" aria-label="Done: ${esc(x.lab)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button>`}</span></li>`}).join('');
   const C=cfg(),fl=D.food||[],kc=fl.reduce((a,f)=>a+(+f.k||0),0),pr=fl.reduce((a,f)=>a+(+f.p||0),0);
   const wk=weekCal(k);C.kcal=dailyTarget(k,C).value;
@@ -915,17 +1139,8 @@ function vToday(){
   const sel=S.food!=null?lib[S.food]:null;
   const first=D.start||day(addD(k,-1)).next;
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}
-  <div class="top"><div><h1>${dayHead(k)}</h1><div class="sub">${Math.abs((parseD(k)-parseD(td))/864e5)<1.5?fmtD(k)+', '+parseD(k).getFullYear():rel(k)}</div></div>
-  <div class="row">${isT?goalChip():''}
-  <div class="daynav"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><span class="row" style="flex-wrap:nowrap"><button class="ib" data-day="-1" aria-label="Previous day">‹</button>${isT?'':`<button class="btn ghost" data-day="0">Today</button>`}<button class="ib" data-day="1" aria-label="Next day">›</button></span></div></div></div>
-  ${first?`<div class="first"><span>Start with</span><b>${esc(first)}</b></div>`:''}
-  <div class="grid2">
-   <div class="today-plan">
-   <section class="card">${items.length?`<h2><span>Timetable</span><button class="daylink" id="openSchedule">Calendar ›</button> <small class="num">${r0(sc*100)}% done</small></h2><div class="score"><i style="width:${sc*100}%"></i></div><ul class="tt${C.time==='12'?' clock12':''}">${rows}</ul>${D.tt&&!D.plan?'<div class="row" style="margin-top:10px"><button class="btn ghost" id="ttdef">Use my default timetable for this day</button></div>':''}`:`<h2><span>Timetable</span><button class="daylink" id="openSchedule">Calendar ›</button></h2><div class="empty"><h3>No blocks yet</h3><p>Plan a day in Calendar or create a default schedule.</p><div class="row" style="justify-content:center"><button class="btn pri" id="${D.plan?'addCalendar':'ttgo'}">${D.plan?'Plan this day':'Add your first block'}</button></div></div>`}</section>
-   </div>
-   <div class="today-health">
-    <section class="card"><h2>Weigh-in <small>after bathroom, before food</small></h2>
-     <div class="row">${D.w?`<button class="btn num" id="weight-value" data-wedit="${k}" aria-label="Edit weigh-in, ${fmtW(D.w)} ${wU()}">${fmtW(D.w)} ${wU()}</button>`:`<input id="w" type="number" inputmode="decimal" step="any" min="0.01" placeholder="${wU()}" aria-label="Weight in ${wU()}" style="max-width:130px">`}<span class="mut sm">${trendText(k)}</span></div></section>
+  ${currentDay(k,items,first,rows)}
+  <div class="logGrid"><div class="today-health">
     <section class="card" id="foodcard"><h2>Food${C.kcal?` <small class="num"><span class="compact-label">${r0(kc)} / </span><span class="wide-label">Goal </span>${esc(C.kcal)} kcal</small>`:''}</h2>
      <div class="tot"><div><b class="num">${r0(kc)}</b><span>kcal today</span></div><div><b class="num">${r0(pr)}</b><span>g protein${C.prot?' / '+C.prot:''}</span></div>${wk?`<div><b class="num" style="color:${wk.diff>0?'var(--bad)':'var(--green)'}">${wk.diff>0?'+':''}${r0(wk.diff)}</b><span><span class="compact-label">kcal vs ${wk.reference?"reference":"goal"} this week (${wk.n} day${wk.n===1?'':'s'})</span><span class="wide-label" title="Compared with the ${wk.reference?'reference':'goal'} over ${wk.n} logged day${wk.n===1?'':'s'}">Weekly kcal difference</span></span></div>`:''}</div>
      ${C.kcal?`<div class="meter"><i class="${kc>C.kcal?'over':''}" style="width:${Math.min(100,kc/C.kcal*100)}%"></i></div><div class="remaining num">${r0(Math.abs(C.kcal-kc))} kcal ${kc>C.kcal?"over":"remaining"}</div>`:''}
@@ -933,6 +1148,9 @@ function vToday(){
      ${sel?`<form id="ff" class="row"><input id="fg" type="number" inputmode="decimal" min="0.01" step="any" placeholder="g" aria-label="grams of ${esc(sel.n)}" style="flex:1;min-width:140px" autofocus><button class="btn pri">Add</button></form><p class="dim sm" style="margin:6px 0 0">${sel.k} kcal, ${sel.p} g protein per 100 g</p>`:`<div class="row"><button class="btn" id="copyy">Copy last logged day</button><span class="dim sm"></span></div>`}`
      :`<p class="mut sm">Your food library is empty.</p><div class="row"><button class="btn" id="flgo">Add food</button></div>`}
      </div>${mealList(D)}</section>
+   </div><div class="today-review">
+    <section class="card"><h2>Weigh-in <button class="daylink" data-do="body">Weight trend ›</button></h2>
+     <div class="row">${D.w?`<button class="btn num" id="weight-value" data-wedit="${k}" aria-label="Edit weigh-in, ${fmtW(D.w)} ${wU()}">${fmtW(D.w)} ${wU()}</button>`:`<input id="w" type="number" inputmode="decimal" step="any" min="0.01" placeholder="${wU()}" aria-label="Weight in ${wU()}" style="max-width:130px">`}<span class="mut sm">${trendText(k)}</span></div></section>
    ${endDayCard(k,D,td)}
    </div></div>`;
 }
@@ -1315,11 +1533,29 @@ function vFocus(){
     ${ss.some(s=>s.date>=addD(m,7))?`<details><summary>Later dates</summary><ul class="sl">${ss.filter(s=>s.date>=addD(m,7)).map(srow).join('')}</ul></details>`:''}
     <details style="margin-top:10px"><summary>Add a session by hand</summary><form id="madd" class="row" style="margin-top:8px"><select id="mc" style="width:auto">${keys.map(c=>`<option value="${c}">${esc(CS[c].n)}</option>`).join('')}</select><input id="md" type="date" value="${td}" aria-label="Session date" required style="width:auto"><input id="mst" required type="time" value="09:00" style="width:auto" aria-label="Start time"><input id="men" required type="time" value="10:00" style="width:auto" aria-label="End time"><button class="btn">Add</button><small class="mut">An earlier end time means the next day.</small></form></details></section>
   </div>
-  <section class="card" style="margin-top:16px"><details id="fset"${S.fsetOpen?' open':''}><summary>Settings: categories, clock format</summary>
-   <div style="margin-top:12px"><label>Focus categories</label>
-    <div class="cats">${keys.map(c=>`<button data-catedit="${c}"><span class="dot" style="background:${CS[c].c}"></span>${esc(CS[c].n)}</button>`).join('')||'<span class="mut sm">None yet</span>'}</div>
+  <button class="daylink" data-do="settings">Settings ›</button>`;
+}
+function focusOptions(){
+  const C=cfg(),CS=cats(),keys=Object.keys(CS);
+  return `  <section class="card" style="margin-top:16px"><details id="fset"${S.fsetOpen?' open':''}><summary>Focus & clock</summary>
+   <div style="margin-top:12px"><label>Focus shortcuts</label>
+    <div class="cats">${keys.filter(k=>String(C.cats).split(",").some(n=>slug(n.trim())===k)).map(c=>`<button data-catedit="${c}"><span class="dot" style="background:${CS[c].c}"></span>${esc(CS[c].n)}</button>`).join('')||'<span class="mut sm">None yet</span>'}</div>
     <form id="catform" class="row" style="margin-top:8px"><input id="cnew" placeholder="New category" style="flex:1;min-width:140px"><button class="btn">Add</button></form></div>
-   <div style="margin-top:14px"><label>Clock format</label><div class="seg"><button data-tfmt="24" aria-pressed="${(C.time||'24')==='24'}">24-hour</button><button data-tfmt="12" aria-pressed="${C.time==='12'}">12-hour</button></div></div></details></section>`;
+   <label>Quick focus · minutes<input id="defaultFocus" type="number" min="1" max="10080" value="${C.lastTgt||25}"></label><button class="btn" data-do="alerts">Sound & vibration</button><div style="margin-top:14px"><label>Clock format</label><div class="seg"><button data-tfmt="24" aria-pressed="${(C.time||'24')==='24'}">24-hour</button><button data-tfmt="12" aria-pressed="${C.time==='12'}">12-hour</button></div></div></details></section>`;
+}
+function healthOptions(){const C=cfg();return `  <section class="card"><details id="bset"${S.bsetOpen?' open':''}><summary>Health & countdown</summary>
+   <form id="cfgf" style="margin-top:12px;display:grid;gap:12px">
+    <div class="f2"><div><label for="ck">Calorie target</label><input id="ck" type="number" min="1" step="any" value="${C.kcal??''}"></div><div><label for="cp">Protein target (g)</label><input id="cp" type="number" min="0.1" step="any" value="${C.prot??''}"></div><div><label for="cg">Goal weight (${wU()})</label><input id="cg" type="number" min="0.01" step="any" value="${C.goal?fmtW(C.goal,wU()==='lb'?1:2):''}"></div><div><label for="cunit">Weight unit</label><select id="cunit" data-unit="${wU()}"><option value="kg"${wU()==='kg'?' selected':''}>kg</option><option value="lb"${wU()==='lb'?' selected':''}>lb</option></select></div></div>
+
+    <div class="row"><button class="btn pri">Save settings</button></div></form>
+   <div class="row" style="margin-top:16px"><button class="btn" id="goaladd">${get('goal')?'Edit featured goal':'Add featured goal'}</button><span class="mut sm">Optional countdown on Today</span></div></details></section>`}
+function accountOptions(){const months=foodMonths();return `  <section class="card"><details id="bdata"${S.bdataOpen?' open':''}><summary>Account, sync & backups</summary>
+   <div style="display:grid;gap:12px;margin-top:12px">
+    <div class="row"><button id="drive-connect" class="btn">${validDrive()?"Drive connected":"Connect Google Drive"}</button></div><div><label for="foodmonth">Monthly food log</label><div class="row"><select id="foodmonth" style="width:auto;min-width:160px" ${months.length?'':'disabled'}>${months.length?months.map(m=>{const d=parseD(m+'-01');return`<option value="${m}">${d.toLocaleString('en-GB',{month:'long'})} ${d.getFullYear()}</option>`}).join(''):'<option>No food logged</option>'}</select><button class="btn" id="expfood" ${months.length?'':'disabled'}>Export food log</button></div><p class="dim sm" style="margin:6px 0 0">A .txt file with every logged day and its calorie and protein totals. Download, share or save as a file.</p></div>
+    <div class="row"><button class="btn" id="exp">Export backup</button><span class="dim sm">Includes photo references. Originals stay in Drive. Running timers are excluded.</span></div>
+    <div><label for="impt">Import: paste a backup here</label><textarea id="impt" rows="3"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="imp">Import</button><span class="dim sm">Restores missing records and fields. Existing values stay in place.</span></div></div>
+    <div class="row"><button class="btn ghost" id="out">Sign out</button><span class="dim sm" id="syncstatus">${S.note?'Check sync status above':Object.keys(Q).length?'Sync pending':'Supabase sync enabled'}</span></div>
+   </div></details></section>`;
 }
 const clk=ms=>{const s=Math.floor(ms/1000);const h=Math.floor(s/3600);return(h?h+':'+pad(Math.floor(s/60)%60):pad(Math.floor(s/60)))+':'+pad(s%60)};
 let actx=null;
@@ -1327,6 +1563,7 @@ function beep(){try{actx=actx||new AudioContext();[0,.35,.7].forEach(o=>{const g
 let beeped=false;
 setInterval(()=>{
   const t=T();if(!t)return;
+  if($('.liveClock'))$('.liveClock').textContent=clk(elapsed(t));
   if($('#stripClock'))$('#stripClock').textContent=clk(elapsed(t));
   const el=elapsed(t),c=$('#clock');
   if(c){
@@ -1334,7 +1571,7 @@ setInterval(()=>{
     const a=$('#arc');
     if(a){const C=2*Math.PI*130;a.setAttribute('stroke-dashoffset',C*(1-Math.min(1,el/(t.tgt*60000))));if(el>t.tgt*60000)a.setAttribute('stroke','var(--acc)')}
   }
-  if(!beeped&&!t.paused&&el>=t.tgt*60000){beeped=true;if(S.tab!=='calendar'&&!NB()){if(matchMedia('(pointer:coarse)').matches)beep();toast('Focus target reached')}}
+  if(!beeped&&!t.paused&&el>=t.tgt*60000){beeped=true;if(!isPlanner()&&!NB()){if(calendarClient)calendarClient.alertOutside();else if(matchMedia('(pointer:coarse)').matches)beep();toast('Focus target reached')}}
 },1000);
 
 /* ---------- BODY ---------- */
@@ -1356,8 +1593,8 @@ function vBody(){
   const ws=Object.keys(S.docs).filter(k=>k.startsWith('d-')&&S.docs[k].w).map(k=>({d:k.slice(2),w:+S.docs[k].w})).sort((a,b)=>a.d.localeCompare(b.d));
   const last=ws[ws.length-1];
 
-  const weeks=12,start=addD(monday(td),-(weeks-1)*7);
-  const cells=[...Array(weeks*7)].map((_,i)=>{const d=addD(start,i);if(d>td)return`<button class="fut" tabindex="-1" aria-hidden="true"></button>`;const s=scoreOf(d);const bg=s?`color-mix(in srgb,var(--acc) ${20+s*80}%,var(--s2))`:'var(--s2)';return`<button style="background:${bg}" class="${d===td?'td':''}" data-goto="${d}" title="${fmtD(d)}: ${r0(s*100)}%" aria-label="${fmtD(d)} ${r0(s*100)} percent"></button>`}).join('');
+
+
   const hasGoal=!!(C.goal>0);
   const lib=foods();
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="top"><div><h1>Body</h1><div class="sub">${last?`Last reading ${fmtW(last.w)} ${wU()} on ${fmtD(last.d)}${hasGoal?` · Goal ${fmtW(C.goal)} ${wU()}`:''}`:'Log a weigh-in on Today to start the trend.'}</div></div></div>
@@ -1370,28 +1607,14 @@ function vBody(){
     <p class="calnote">Dashed line · daily target. Hatching · no log.${C.kcalReference||(!C.kcalSteps&&C.kcal)?' Earlier days without a saved goal use a reference.':''}</p>
     ${goalForm(td)}</section>
   </div>
-  <section class="card" style="margin-top:16px"><h2>Days, last 12 weeks <small>share of timetable ticked · tap a day to open it</small></h2>
-   <div style="max-width:520px"><div class="streak">${cells}</div>
-   <div class="leg">Less <i style="background:var(--s2)"></i><i style="background:color-mix(in srgb,var(--acc) 40%,var(--s2))"></i><i style="background:color-mix(in srgb,var(--acc) 70%,var(--s2))"></i><i style="background:var(--acc)"></i> More</div></div></section>
+
   <section class="card"><details id="blib"${S.blibOpen?' open':''}><summary>Food library</summary>
    ${libraryTools(lib)}
    <div ${foodUI.bulk?'hidden':''}>
    <div style="margin-top:12px">${lib.length?lib.map((f,i)=>`<div class="librow"><button class="sbtn" data-flib="${i}"><span>${esc(f.n)}</span></button><span class="num mut">${f.k} kcal · ${f.p} g</span></div>`).join(''):'<p class="mut sm">No foods yet. Add your first one below.</p>'}
     <form id="fadd" class="row" style="margin-top:12px"><input id="fan" required placeholder="Name" style="flex:2;min-width:130px" aria-label="Food name"><input id="fak" required step="any" type="number" min="0" placeholder="kcal / 100 g" style="flex:1;min-width:100px" aria-label="kcal per 100 g"><input id="fap" type="number" min="0" step="any" placeholder="protein / 100 g" style="flex:1;min-width:100px" aria-label="protein per 100 g"><button class="btn">Add</button></form>
     <p class="dim sm" style="margin:8px 0 0">Values are per 100 g. Tap a food to edit it. Changing a food doesn't rewrite days already logged.</p></div></div></details></section>
-  <section class="card"><details id="bset"${S.bsetOpen?' open':''}><summary>Settings · targets, units, timetable and countdown</summary>
-   <form id="cfgf" style="margin-top:12px;display:grid;gap:12px">
-    <div class="f2"><div><label for="ck">Calorie target</label><input id="ck" type="number" min="1" step="any" value="${C.kcal??''}"></div><div><label for="cp">Protein target (g)</label><input id="cp" type="number" min="0.1" step="any" value="${C.prot??''}"></div><div><label for="cg">Goal weight (${wU()})</label><input id="cg" type="number" min="0.01" step="any" value="${C.goal?fmtW(C.goal,wU()==='lb'?1:2):''}"></div><div><label for="cunit">Weight unit</label><select id="cunit" data-unit="${wU()}"><option value="kg"${wU()==='kg'?' selected':''}>kg</option><option value="lb"${wU()==='lb'?' selected':''}>lb</option></select></div></div>
-    <div><label for="ct">Timetable: one block per line, "HH:MM Label". Add @ plus a focus category (e.g. @study, @work) for focus blocks, end with ~ for untracked time.</label><textarea id="ct" rows="12" placeholder="09:00 Study @study">${esc(C.tt)}</textarea></div>
-    <div class="row"><button class="btn pri">Save settings</button></div></form>
-   <div class="row" style="margin-top:16px"><button class="btn" id="goaladd">${get('goal')?'Edit featured goal':'Add featured goal'}</button><span class="mut sm">Optional countdown on Today</span></div></details></section>
-  <section class="card"><details id="bdata"${S.bdataOpen?' open':''}><summary>Data and account</summary>
-   <div style="display:grid;gap:12px;margin-top:12px">
-    <div><label for="foodmonth">Monthly food log</label><div class="row"><select id="foodmonth" style="width:auto;min-width:160px" ${months.length?'':'disabled'}>${months.length?months.map(m=>{const d=parseD(m+'-01');return`<option value="${m}">${d.toLocaleString('en-GB',{month:'long'})} ${d.getFullYear()}</option>`}).join(''):'<option>No food logged</option>'}</select><button class="btn" id="expfood" ${months.length?'':'disabled'}>Export food log</button></div><p class="dim sm" style="margin:6px 0 0">A .txt file with every logged day and its calorie and protein totals. Download, share or save as a file.</p></div>
-    <div class="row"><button class="btn" id="exp">Export backup</button><span class="dim sm">Includes photo references. Originals stay in Drive. Running timers are excluded.</span></div>
-    <div><label for="impt">Import: paste a backup here</label><textarea id="impt" rows="3"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="imp">Import</button><span class="dim sm">Restores missing records and fields. Existing values stay in place.</span></div></div>
-    <div class="row"><button class="btn ghost" id="out">Sign out</button><span class="dim sm" id="syncstatus">${S.note?'Check sync status above':Object.keys(Q).length?'Sync pending':'Supabase sync enabled'}</span></div>
-   </div></details></section>`;
+  <button class="daylink" data-do="settings">Settings ›</button>`;
 }
 /* ---------- food library and meals ---------- */
 const MEAL_WINDOW=45*60*1000;
@@ -1943,8 +2166,8 @@ async function shrink(f){
 /* ---------- LATER ---------- */
 const laters=()=>Object.keys(S.docs).filter(k=>k.startsWith('l-')).map(k=>Object.assign({id:k},S.docs[k])).sort((a,b)=>b.at.localeCompare(a.at));
 function vLater(){
-  const all=laters(),open=all.filter(x=>!x.done),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
-  const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><button class="tx latername" data-ltask="${x.id}" aria-haspopup="dialog">${esc(x.t)}${x.desc?'<span class="tdot" aria-hidden="true"></span>':''}<small>${fmtD(x.at.slice(0,10))}</small></button><button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
+  const all=laters(),open=all.filter(x=>!x.done&&!x.scheduled),done=all.filter(x=>x.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
+  const row=x=>`<li class="${x.done?'done':''}"><button class="tick" aria-pressed="${!!x.done}" data-ldone="${x.id}" aria-label="${x.done?'Not done':'Done'}: ${esc(x.t)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></button><button class="tx latername" data-ltask="${x.id}" aria-haspopup="dialog">${esc(x.t)}${x.desc?'<span class="tdot" aria-hidden="true"></span>':''}<small>${fmtD(x.at.slice(0,10))}</small></button>${x.done?'':`<button class="daylink" data-schedule="${x.id}">Schedule</button>`}<button class="x" data-ldel="${x.id}" aria-label="Delete">×</button></li>`;
   return`${S.note?`<div class="note">${esc(S.note)}</div>`:''}<div class="lwrap"><div class="top"><div><h1>Later</h1><div class="sub">Park it here. Get back to what you were doing.</div></div></div>
    <form class="lin" id="laterf"><input id="lt" autocomplete="off" enterkeyhint="done" placeholder="What came up?" aria-label="New item"><button class="btn pri">Save</button></form>
    ${open.length?`<ul class="ll">${open.map(row).join('')}</ul>`:`<div class="empty"><h3>Nothing parked</h3><p>When something pulls at you mid-task, one line here, then back to work.</p></div>`}
@@ -2054,43 +2277,41 @@ function render(){
   }
   const today=new Date();
   $('.navdate').innerHTML='<small>'+WD[today.getDay()].toUpperCase()+'</small>'+today.getDate();
-  syncCalendar();
-  if(S.tab==='calendar'){renderNav();return}
-  $('#main').innerHTML=S.tab==='today'?vToday():S.tab==='focus'?vFocus():S.tab==='body'?vBody():S.tab==='later'?vLater():vMem();
-  if(S.tab!=='focus'&&T())$('#main').insertAdjacentHTML('afterbegin','<div id="sessionStrip"><button id="backFocus">'+esc(T().title||catOf(T().cat).n)+'</button><b id="stripClock">'+clk(elapsed(T()))+'</b><button id="tpause">'+(T().paused?'Resume':'Pause')+'</button><button id="tfin">Finish</button></div>');
-  if(S.tab==='today')placeJournal();
+  syncCalendar();timerStrip();
+  if(isPlanner()){renderNav();return}
+  $('#main').innerHTML=({today:vToday,body:vBody,focus:vFocus,mem:vMem,later:vLater,settings:settingsPage,more:morePage}[S.tab]||vToday)();
   renderNav();
-  if(S.tab==='mem')layoutGallery();
+  updateDock();if(S.tab==='mem')layoutGallery();
   if(S.tab==='body'){drawCalories();drawW();wro=new ResizeObserver(drawW);wro.observe($('#wfig'))}
   if(aid){const n=document.getElementById(aid);if(n&&n.tagName!=='BUTTON'){n.focus();try{if(pos!=null)n.setSelectionRange(pos,pos)}catch(e){}}}
 }
-function renderNav(){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===S.tab))}
-$('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.tab==='calendar'){showCalendar();return}S.tab=b.dataset.tab;if(S.tab==='today'){S.day=dk(new Date());resumeFood()}render();window.scrollTo(0,0);if(S.tab==='later')$('#lt')?.focus()};
-function startTimer(cat,task){
+$('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)};
+matchMedia('(max-width:859px)').addEventListener('change',renderNav);
+function startTimer(cat,task,stay=false){
   const custom=$('#tcust');
   if(custom&&!custom.reportValidity())return;
   const entry=task&&dayPlan(S.day).find(x=>x.id===task);
-  const tgt=entry&&!entry.legacy?entry.len:Number(custom?.value)||S.tgt||cfg().lastTgt||25;
+  const tgt=entry&&!entry.legacy&&entry.at!=null&&entry.estimate!==false?entry.len:Number(custom?.value)||S.tgt||cfg().lastTgt||25;
   beeped=false;
   try{actx=actx||new AudioContext();actx.resume()}catch(e){}
-  S.tab='focus';
+  calendarClient?.unlock();if(!stay){S.tab='focus';window.scrollTo(0,0)}
   const now=Date.now();
   rememberTimer({cat,at:now,first:now,acc:0,paused:false,tgt,sessionKey:"s-"+now,segments:[[now,null]],task:task||null,title:entry?.title||null});
 }
 document.addEventListener('click',e=>{
 
   const t=e.target.closest('button,img[data-open]');if(!t)return;const d=t.dataset;
-  if(foodAction(t,d))return;
+  if(handleExtra(t,d)||foodAction(t,d))return;
   if(t.id==='retry'){pull();return}
   if(t.id==='finishDone'){if(T())finishTimer(T(),Date.now(),true)}
-  else if(t.id==='backFocus'){S.tab='focus';render()}
+  else if(t.id==='backFocus')switchTab('focus')
   else if(d.tick){
     if(T()?.task===d.task){finishTimer(T(),Date.now(),true);return}
     const D=day(S.day),ticks=new Set(D.ticks||[]),on=ticks.has(d.tick);
     if(D.plan){const nd=completedDay(S.day,d.task,on?null:Date.now());if(nd)save('d-'+S.day,nd)}
     else{on?ticks.delete(d.tick):ticks.add(d.tick);save('d-'+S.day,{...D,ticks:[...ticks]})}
   }
-  else if(d.day!=null){S.day=d.day==='0'?dk(new Date()):addD(S.day,+d.day);S.food=null;render()}
+  else if(d.day!=null){expandedPlan=false;earlierOpen=false;S.day=d.day==='0'?dk(new Date()):addD(S.day,+d.day);S.food=null;render()}
   else if(d.food!=null){touchFood();S.food=S.food===+d.food?null:+d.food;render();$('#fg')?.focus()}
   else if(t.id==='copyy'){let k=addD(S.day,-1),n=0;while(n<60&&!(day(k).food||[]).length){k=addD(k,-1);n++}const src0=day(k).food||[];if(!src0.length){toast('No earlier day with food');return}const D=day(S.day);touchFood();foodUI.open.delete(S.day);
     const copied=src0.map(({meal,loggedAt,...f})=>f);
@@ -2098,7 +2319,7 @@ document.addEventListener('click',e=>{
   else if(d.pass){S.lf.pass=d.pass;render()}
   else if(d.copy){if(d.copy==='latest'){const k=Object.keys(S.docs).filter(i=>i.startsWith('d-')&&S.docs[i].log).sort().pop();copy(S.docs[k].log)}else copy(buildLog(S.day))}
   else if(t.id==='savelog'){const D=day(S.day);save('d-'+S.day,Object.assign({},D,{log:buildLog(S.day)}));S.lf={mod:'',score:'',pass:'PASS',weak:'',next:''}}
-  else if(d.start){if(timerRunning()){S.tab='focus';render();return}startTimer(d.start,d.task)}
+  else if(d.start){if(timerRunning()){S.tab='focus';render();return}startTimer(d.start,d.task,!!d.now)}
   else if(d.cat){S.cat=d.cat;render()}
   else if(d.tcat){const x=T();if(x)rememberTimer({...x,cat:d.tcat})}
   else if(d.tgt){S.tgt=+d.tgt;render()}
@@ -2138,7 +2359,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='vdel'){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to delete';return}const m=memories()[S.vi];save(m.id,null);clearPreviews(m.path);sb.storage.from('photos').remove([m.path]).catch(()=>{});closeViewer();render();toast('Removed. The original stays in your Drive.')}
   else if(t.id==='vorig'){const m=memories()[S.vi];if(m&&m.drive)window.open('https://drive.google.com/file/d/'+encodeURIComponent(m.drive)+'/view','_blank','noopener')}
 });
-document.addEventListener('toggle',e=>{const id=e.target.id;if(id==='ldd')S.ldOpen=e.target.open;else if(id==='fset')S.fsetOpen=e.target.open;else if(id==='bset')S.bsetOpen=e.target.open;else if(id==='blib')S.blibOpen=e.target.open;else if(id==='bdata')S.bdataOpen=e.target.open},true);
+document.addEventListener('toggle',e=>{const id=e.target.id;if(['org','archived','missed','fullPlan','planPrefs'].includes(id)){if(!e.target.isConnected)return;const open=e.target.open;if(id==='org')S.orgOpen=open;if(id==='archived')S.archiveOpen=open;if(id==='fullPlan')expandedPlan=open;if(id==='missed')earlierOpen=open;if(id==='planPrefs')S.planPrefs=open;return}if(id==='ldd')S.ldOpen=e.target.open;else if(id==='fset')S.fsetOpen=e.target.open;else if(id==='bset')S.bsetOpen=e.target.open;else if(id==='blib')S.blibOpen=e.target.open;else if(id==='bdata')S.bdataOpen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#mcancel')){$('#mcancel').click();return}if(e.key==='Escape'&&$('#sh')){$('#layer').innerHTML='';render();return}if(S.vi<0)return;if(e.key==='Escape')closeViewer();if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
 document.addEventListener('input',e=>{if(e.target.id==='cg'){delete e.target.dataset.kg;return}if(e.target.id==='journal'){const k=S.day,v=e.target.value;clearTimeout(journalTimer);journalTimer=setTimeout(()=>saveJournal(k,v,true),2000);return}const id=e.target.id,map={lm:'mod',ls:'score',lw:'weak',ln:'next'};if(map[id]){S.lf[map[id]]=e.target.value;const p=$('#llp');if(p)p.textContent=buildLog(S.day);const ok=!!S.lf.mod;['#savelog','[data-copy=built]'].forEach(s=>{const b=$(s);if(b)b.disabled=!ok})}});
 document.addEventListener('focusout',e=>{if(e.target.id==='journal')saveJournal(S.day,e.target.value)});
@@ -2188,7 +2409,7 @@ document.addEventListener('submit',e=>{
       if(field.dataset.kg)o.goal=+field.dataset.kg;
       else if(field.value!==field.defaultValue||$('#cunit').value!==wU())o.goal=weightInKg(gv,$('#cunit').value);
     }else delete o.goal;
-    o.unit=$('#cunit').value==='lb'?'lb':'kg';o.tt=$('#ct').value;
+    o.unit=$('#cunit').value==='lb'?'lb':'kg';
     save('cfg',o)}
 });
 let lastToday=dk(new Date());
@@ -2290,10 +2511,11 @@ function calendarState(){
       cat:categoryName(s.cat),start:s.start,end:s.end,ms:s.activeMs,focus:true,
       segments:raw.segments||[[s.start,Math.min(s.end,s.start+s.activeMs)]]});
   }
+  const groups=organizer();
   const run=asRun(T()),calendars={...get('calendar-colors')};
-  const known=[...Object.keys(cats()).map(categoryName),...items.map(x=>x.cat),...logs.map(x=>x.cat),run?.cat];
+  const known=[...groups.map(o=>o.name),...Object.keys(cats()).map(categoryName),...items.map(x=>x.cat),...logs.map(x=>x.cat),run?.cat];
   for(const c of known)if(c&&!calendarDefaults.includes(c)&&!calendars[c])calendars[c]='#008fa8';
-  return structuredClone({items,sessions:logs,run,notes,calendars,dates:[...dates],template:cfg().tt});
+  return structuredClone({items,sessions:logs,run,notes,calendars,groups,firstView:cfg().firstView||'Day',dates:[...dates],template:cfg().tt});
 }
 function groupDates(items){
   const map=new Map();
@@ -2345,12 +2567,9 @@ function theme(dark){
   $('#appearance').title=dark?'Use light appearance':'Use dark appearance';
   try{localStorage.setItem('daily.appearance',dark?'dark':'light')}catch{}
 }
-function showCalendar(jump){
-  if(S.tab!=='calendar'){calendarReturn=S.tab;calendarScroll=scrollY}
-  calendarJump=jump||{};S.tab='calendar';render();
-}
+function showCalendar(jump){switchTab('calendar',jump)}
 function syncCalendar(){
-  const visible=S.tab==='calendar';
+  const visible=isPlanner();
   document.body.classList.toggle('calendarOpen',visible);
   calFrame.inert=!visible;
   if(!calFrame.hasAttribute('src')&&(!calendarUnavailable||visible))calFrame.src='./calendar.html';
@@ -2359,15 +2578,177 @@ function syncCalendar(){
   client.refresh(calendarJump);calendarJump=null;
 }
 window.DailyCalendar={
-  read:calendarState,write:applyCalendar,template:d=>structuredClone(dayPlan(d)),
-  dark:()=>document.documentElement.classList.contains('dark'),theme,visible:()=>S.tab==='calendar',
+  read:calendarState,write:applyCalendar,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
+  dark:()=>document.documentElement.classList.contains('dark'),theme,visible:isPlanner,openSettings:()=>switchTab('settings'),section:tab=>{if(isPlanner()){S.tab=tab;renderNav()}},
   native:()=>!!NB(),message:toast,status:()=>S.note,
   ready:client=>{calendarClient=client;syncCalendar()},back:()=>{S.tab=calendarReturn;render();window.scrollTo(0,calendarScroll)},
   reminder:title=>toast('Reminder · '+title)
 };
-try{theme(localStorage.getItem('daily.appearance')==='dark')}catch{theme(false)}
-$('#appearance').onclick=()=>{theme(!window.DailyCalendar.dark());syncCalendar()};
-calFrame.onload=()=>{if(!calendarClient&&calFrame.hasAttribute('src')){calendarUnavailable=true;calFrame.removeAttribute('src');if(S.tab==='calendar'){S.tab=calendarReturn;render();toast('Calendar unavailable. Please reconnect and retry.')}}};
+// Category metadata is separate from historical session and plan records.
+function categoryHue(name){
+  const c=get('calendar-colors')?.[name];
+  return /^#[0-9a-f]{6}$/i.test(c)?c:({study:'#3678e8',work:'#9560dc',personal:'#dd811a',health:'#20a477',social:'#e35e91'}[slug(name)]||'#048c97');
+}
+function organizer(){
+  const prefs=cfg().organizer||{}, labels=new Map(),add=n=>{
+    const clean=String(n||'').replace(/[^a-zA-Z0-9 -]/g,'').trim(),key=slug(clean);
+    if(key&&!(key in Object.prototype)&&!labels.has(key))labels.set(key,clean)
+  };
+  calendarDefaults.forEach(add);
+  const own=String(cfg().cats||'').split(',').map(n=>n.trim()).filter(Boolean);
+  own.forEach(add);
+  const oldColors=Object.keys(get('calendar-colors')||{});
+  oldColors.forEach(add);
+  for(const opt of Object.values(prefs))add(opt.label);
+  for(const [id,d] of Object.entries(S.docs)){
+    if(id.startsWith('s-')||id.startsWith('activity-'))add(d.cat||d.category);
+    if(id.startsWith('d-'))for(const item of d.plan||[])add(item.cat)
+  }
+  // Auto-generated color keys and old sessions are history, not subscriptions.
+  const active=new Set(calendarDefaults.map(slug)),today=dk(new Date());
+  for(const name of oldColors)if(get('calendar-colors')[name]!=='#008fa8')active.add(slug(name));
+  const tagList=text=>{for(const m of String(text||'').matchAll(/@([a-z0-9-]+)/ig))active.add(slug(m[1]))};
+  tagList(cfg().tt);
+  for(const [id,d] of Object.entries(S.docs)){
+    if(id.startsWith('d-')&&id.slice(2)>=today){tagList(d.tt);for(const x of d.plan||[])if(!x.removed&&!x.done&&x.cat)active.add(slug(x.cat))}
+  }
+  for(const key of active)if(!labels.has(key))add(key);
+  const options=[...labels].map(([key,name])=>{
+    const pref=prefs[key]||{};
+    return {key,name:pref.label||name,parent:pref.parent||'',archived:pref.archived??!active.has(key),color:categoryHue(name)}
+  });
+  for(const o of options)if(o.parent&&options.find(x=>x.key===o.parent)?.archived)o.hiddenByParent=true;
+  return options;
+}
+function storeCategory(key,patch){
+  const c={...get('cfg')},organizer={...c.organizer};
+  organizer[key]={...organizer[key],...patch};c.organizer=organizer;
+  save('cfg',c)
+}
+function groupManager(){
+  const opts=organizer(),parents=opts.filter(x=>!x.parent&&!x.archived);
+  function line(o){
+    const choices=parents.filter(x=>x.key!==o.key);
+    const isParent=opts.some(x=>x.parent===o.key);
+    return `<div class="groupChoice"><span><i class="dot" style="background:${o.color}"></i> ${esc(o.name)}</span>
+      ${isParent?'<small>Category</small>':`<select aria-label="Parent category for ${esc(o.name)}" data-parent="${o.key}"><option value="">Category</option>${choices.map(x=>`<option value="${x.key}" ${o.parent===x.key?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`}
+      <button class="btn ghost" data-archive="${o.key}">${o.archived?'Restore':'Archive'}</button></div>`
+  }
+  return `<section class="card"><details id="org" ${S.orgOpen?'open':''}><summary>Categories & subjects</summary>
+  <p class="mut sm">Group subjects under a category. Restore older subjects to use them in Calendar. Your existing Focus shortcuts stay available until you archive them manually.</p>
+  ${parents.map(x=>line(x)+opts.filter(o=>o.parent===x.key&&!o.archived).map(o=>'<div class="subject">'+line(o)+'</div>').join('')).join('')}
+  <form id="addSubject" class="row"><input name="name" aria-label="New subject or category" required maxlength="32" pattern="[a-zA-Z0-9 ]+" placeholder="Name"><select name="parent" aria-label="Parent"><option value="">New category</option>${parents.map(x=>`<option value="${x.key}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Add</button></form>
+  <details id="archived" ${S.archiveOpen?'open':''}><summary>Archived</summary>${opts.filter(o=>o.archived||o.hiddenByParent).map(o=>o.hiddenByParent?`<p>${esc(o.name)} · Restore its parent first</p>`:line(o)).join('')||'<p class="mut">No archived categories.</p>'}</details></details></section>`
+}
+const darkMode=matchMedia('(prefers-color-scheme: dark)');
+function setLook(value){
+  theme(value==='dark'||value==='system'&&darkMode.matches);
+  try{localStorage.setItem('daily.appearance',value)}catch{}
+}
+darkMode.addEventListener('change',()=>{if(localStorage.getItem('daily.appearance')==='system'){setLook('system');syncCalendar()}});
+function settingsPage(){
+  const mode=localStorage.getItem('daily.appearance')||'light',C=cfg();
+  const opt=(key,label)=>`<button class="btn" data-do="${key}">${label}</button>`;
+  return `<div class="options"><div class="top"><h1>Settings</h1></div>
+  <section class="card"><h2>Appearance</h2><div class="seg">${['Light','Dark','System'].map(x=>`<button data-look="${x.toLowerCase()}" aria-pressed="${mode===x.toLowerCase()}">${x}</button>`).join('')}</div></section>
+  ${groupManager()}
+  <section class="card"><details id="planPrefs" ${S.planPrefs?'open':''}><summary>Calendar & tasks</summary>
+  <div class="row">${opt('templates','Templates')+opt('backlog','Review unfinished')+opt('files','Calendar files')}</div>
+  <form id="defaultPlan"><label>Default timetable · one block per line, optional @category and ~ for untracked time<textarea rows="6" name="plan">${esc(C.tt)}</textarea></label><button class="btn">Save default</button></form>
+  <label>First view on phone<select id="calFirst">${['Day','Week','Month','Year'].map(x=>`<option ${C.firstView===x?'selected':''}>${x}</option>`).join('')}</select></label></details></section>
+  ${focusOptions()}
+  ${healthOptions()}
+  <section class="card"><details><summary>AI & exports</summary><div class="row"><button class="btn" id="aiin">Paste from AI</button><button class="btn" id="aiout">Copy Daily state</button>${opt('analysis','Export activity')+opt('prompt','Calendar format')}</div></details></section>
+  ${accountOptions()}
+  <section class="card"><details><summary>About Daily</summary><p>Daily · Now & Insights</p><p class="mut sm">Your plans, activity and nutrition use your Daily account. Appearance and alert preferences stay on this device.</p></details></section></div>`
+}
+function templates(){
+  const cfg0=cfg(),templates=cfg0.planTemplates||[],k=S.day;
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane" role="dialog" aria-label="Templates"><h2>Templates</h2>
+   <form id="templateForm"><label>Template<select name="pick"><option value="-1">New from current day</option>${templates.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('')}</select></label>
+    <input required name="title" placeholder="University weekday" maxlength="60" aria-label="Template name">
+    <label>One block per line · 09:00 Read @study<textarea rows="6" required name="lines"></textarea></label>
+    <div class="row"><button class="btn" type="submit">Save template</button><button class="btn ghost" type="button" data-do="close">Close</button></div>
+    <div class="f2"><label>From<input type="date" name="from" value="${k}"></label><label>Through<input type="date" name="through" value="${k}"></label></div>
+    <p class="mut sm">Adds missing blocks. Keeps your current tasks and events. Up to 31 days at once.</p>
+    <button class="btn pri" type="button" id="applyTemplate">Apply to dates</button>
+   </form></div></div>`;
+  const f=$('#templateForm'),v=f.elements,close=()=>{$('#layer').innerHTML='';render()};
+  v.pick.onchange=()=>{
+    const chosen=templates[+v.pick.value];v.title.value=chosen?.name||'';
+    v.lines.value=chosen?.lines||tt(k).filter(x=>x.t.includes(':')).map(x=>x.t+' '+x.lab+(x.cat?' @'+x.cat:'')+(x.free?' ~':'')).join('\n')||cfg0.tt
+  };
+  v.pick.onchange();
+  const check=()=>{const lines=v.lines.value.trim();if(!lines||lines.split('\n').filter(l=>l.trim()).some(l=>!/^([01]?\d|2[0-3]):[0-5]\d\s+\S/.test(l.trim()))){toast('Use HH:MM and an activity on each line.');return}return lines};
+  f.onsubmit=e=>{e.preventDefault();const lines=check(),name=v.title.value.trim();if(!lines||!name)return;
+    const plans=[...cfg().planTemplates||[]];plans[+v.pick.value<0?plans.length:+v.pick.value]={name,lines};
+    close();save('cfg',{...get('cfg'),planTemplates:plans});toast('Template saved')};
+  v.from.onchange=()=>{if(v.through.value<v.from.value)v.through.value=v.from.value};
+  $('#applyTemplate').onclick=()=>{
+    const a=v.from.value,b=v.through.value,lines=check();if(!lines)return;
+    if(!a||!b||a>b||addD(a,30)<b)return toast('Choose a range of 1 to 31 days.');
+    const changes={};let count=0;
+    for(let d=a;d<=b;d=addD(d,1)){
+      const plan=[...dayPlan(d)],size=plan.length;
+      for(const x of dayPlan(d,{tt:lines})){
+        if(plan.some(y=>!y.removed&&y.at===x.at&&y.title.toLowerCase()===x.title.toLowerCase()))continue;
+        x.id=crypto.randomUUID();x.history[0].when=Date.now();plan.push(x);count++
+      }
+      if(plan.length>size)changes['d-'+d]=planDoc(d,plan);
+    }
+    close();if(count)saveMany(changes);toast(count+' blocks added')
+  }
+}
+function scheduleLater(id){
+  const item=get(id);if(!item||item.scheduled)return;
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane"><h2>${esc(item.t)}</h2><form id="scheduleIdea">
+    <label>Date<input type="date" required name="date" value="${dk(new Date())}"></label><label>Start time · optional<input type="time" name="time"></label>
+    <label>Category<select name="cat">${organizer().filter(o=>!o.archived&&!o.hiddenByParent).map(o=>`<option ${o.key==='personal'?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>
+    <div class="row"><button class="btn pri">Schedule</button><button type="button" class="btn" data-do="close">Cancel</button></div></form></div></div>`;
+  $('#scheduleIdea').onsubmit=e=>{e.preventDefault();const v=e.target.elements,date=v.date.value;
+    const at=v.time.value?+v.time.value.slice(0,2)*60+ +v.time.value.slice(3):null;
+    const entry={date,at,title:item.t,step:item.desc||'',cat:v.cat.value||'Personal',len:30,estimate:false,fixed:false,flag:false};
+    const now=Date.now(),task={...entry,id:crypto.randomUUID(),later:id,created:now,done:null,removed:false,history:[{...entry,type:'created',when:now}]};
+    $('#layer').innerHTML='';saveMany({[id]:{...item,scheduled:task.id},['d-'+date]:planDoc(date,[...dayPlan(date),task])});toast('Scheduled for '+fmtD(date))
+  }
+}
+document.addEventListener('submit',e=>{
+  if(e.target.id==='defaultPlan'){e.preventDefault();save('cfg',{...get('cfg'),tt:e.target.elements.plan.value});toast('Default saved')}
+  if(e.target.id!=='addSubject')return;
+  e.preventDefault();const v=e.target.elements,label=v.name.value.trim(),key=slug(label);
+  if(!key||key in Object.prototype||organizer().some(x=>x.key===key))return toast('Choose a unique name or restore an archived one.');
+  storeCategory(key,{label,parent:v.parent.value,archived:false})
+});
+document.addEventListener('change',e=>{
+  const parent=e.target.dataset.parent;
+  if(parent)storeCategory(parent,{parent:e.target.value,archived:false,label:organizer().find(o=>o.key===parent).name});
+  if(e.target.id==='calFirst')save('cfg',{...get('cfg'),firstView:e.target.value});
+  if(e.target.id==='defaultFocus'&&e.target.checkValidity()&&+e.target.value>0){S.tgt=+e.target.value;save('cfg',{...get('cfg'),lastTgt:S.tgt})}
+});
+function handleExtra(t,d){
+  if(d.look){setLook(d.look);render();return true}
+  if(d.schedule){scheduleLater(d.schedule);return true}
+  if(d.archive){
+    const opts=organizer(),v=opts.find(o=>o.key===d.archive);
+    if(!v.archived&&!v.parent&&opts.filter(o=>!o.archived&&!o.parent).length<2){toast('Keep one active category.');return true}
+    storeCategory(v.key,{archived:!v.archived,label:v.name});return true
+  }
+  const act=d.do;if(!act)return false;
+  if(tabs.includes(act))switchTab(act);
+  else if(act==='pause')nativeAction(T()?.paused?'resume':'pause');
+  else if(act==='finish')nativeAction('finish');
+  else if(act==='quick'){
+    if(T())switchTab('focus');else{const keys=Object.keys(cats());startTimer(keys.includes(cfg().lastCat)?cfg().lastCat:keys[0]||'study',null,S.tab==='today')}
+  }
+  else if(act==='templates')templates();
+  else if(act==='close'){$('#layer').innerHTML='';render()}
+  else showCalendar({date:act==='analysis'?undefined:S.day,action:act,id:d.id});
+  return true
+}
+try{setLook(localStorage.getItem('daily.appearance')||'light')}catch{theme(false)}
+if(NB())document.documentElement.classList.add(NB().handlesInsets?.()?'nativeSafe':'legacyShell');
+$('#appearance').onclick=()=>{setLook(window.DailyCalendar.dark()?'light':'dark');render()};
+calFrame.onload=()=>{if(!calendarClient&&calFrame.hasAttribute('src')){calendarUnavailable=true;calFrame.removeAttribute('src');if(isPlanner()){S.tab=calendarReturn;render();toast('Calendar unavailable. Please reconnect and retry.')}}};
 
 
 render();boot();

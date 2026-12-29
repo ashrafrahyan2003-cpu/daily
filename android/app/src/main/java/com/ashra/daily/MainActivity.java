@@ -12,6 +12,11 @@ import android.os.Bundle;
 import android.os.Message;
 import android.provider.Settings;
 import android.widget.Toast;
+import android.widget.FrameLayout;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.graphics.Insets;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -84,7 +89,20 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "DailyNative");
         drive.attach(web);
-        setContentView(web);
+        // Keep the entire web surface, including dialogs and fixed toolbars,
+        // within the usable area in edge-to-edge mode.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF1B1B1E);
+        root.addView(web);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        setContentView(root);
+        ViewCompat.requestApplyInsets(root);
         web.loadUrl(urlFor(getIntent()));
     }
 
@@ -209,6 +227,9 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public boolean handlesInsets() { return true; }
+
         @JavascriptInterface
         public void tick() {
             runOnUiThread(() -> web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK));

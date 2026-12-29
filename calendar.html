@@ -558,7 +558,83 @@ dialog .seg button{padding-inline:7px}
 .pageDay .single .eventItem .blockBody span{max-width:100%;white-space:normal}
 @media(max-width:760px){.week .any>small{font-size:11px;letter-spacing:-.03em}.week .any{align-items:center}}
 
-@media(min-width:761px){#app:not(.noSide) .homeBack{display:none}}</style></head>
+@media(min-width:761px){#app:not(.noSide) .homeBack{display:none}}.phoneTools,.pageInsights aside{display:none!important}
+@media(max-width:760px){
+ #app.drawer aside{display:flex;position:fixed;inset:auto 0 0;width:100%;height:auto;max-height:88%;overflow-y:auto;border-radius:22px 22px 0 0;padding:0 16px 18px;z-index:11}
+ #app.drawer aside>*{flex-shrink:0}
+ #app.drawer .shade{display:block;position:fixed;inset:0;z-index:10}
+ #app.drawer .option{min-height:44px}
+ .bar .toolLeft,.bar .right,header .nav [data-cmd=today]{display:none}
+ .bar .view{position:static;transform:none;width:100%;display:flex}
+ .view button{min-height:40px;flex:1}
+ .phoneTools{display:flex!important;justify-content:space-between;align-items:center;padding:3px 14px;border-top:1px solid var(--line);flex-shrink:0;background:var(--bg)}
+ .phoneTools button,.tools .nav button,.bar .view button{min-width:44px;min-height:44px}
+ .phoneTools button{color:var(--hot);font-weight:550;justify-content:center}
+ .phoneTools [data-cmd=add]{background:var(--red);color:white;border-radius:50%}
+}
+.reports{--blue:#347de3;--green:#229e78;max-width:980px;padding-top:30px}
+.dark .reports{--blue:#599bff;--green:#41bf91}
+.reports h1{font-size:34px;letter-spacing:-1.45px}
+.periodHead{gap:14px;margin:17px 0}
+.reports section{min-width:0;padding:21px 23px;border:1px solid var(--line);border-radius:20px;margin:0 0 16px}
+.reports .plot h2{font-size:46px;letter-spacing:-2px;line-height:1.12;margin-top:3px}
+.reports h3{font-size:20px;letter-spacing:-.7px;font-weight:650;color:var(--ink);margin:0}
+.reports .fine{font-size:14px;margin:6px 0;line-height:1.5}
+.legend{color:var(--soft);font-size:13px;text-align:right}
+.legend span{color:var(--blue)}
+.reports .bars{gap:0;touch-action:pan-y;margin:12px 0 0}
+.reports .bars button{padding:0 1px}
+.reports .bars button>div{background:var(--wash);width:min(68%,48px);border-radius:5px;position:relative}
+.reports .bars i{background:var(--blue);opacity:.62;border-radius:4px}
+.reports .bars em{position:absolute;height:3px;left:-4%;width:108%;background:var(--soft);border-radius:2px}
+.reports .bars .picked i{opacity:1}
+.reports .bars .picked div{background:color-mix(in srgb,var(--blue) 16%,var(--bg))}
+.reports .bars .picked small{color:var(--blue);font-weight:bold}
+.reports #summary{min-height:34px;margin:15px 0 5px}
+.reports summary{cursor:pointer;color:var(--hot);font-size:15px;padding:8px 0}
+.reportGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.headline{margin:18px 0 10px;font-size:30px;font-weight:650;letter-spacing:-1px}
+.headline small{color:var(--soft);font-weight:450;font-size:15px;letter-spacing:0}
+.meter{height:8px;border-radius:5px;background:var(--wash)}
+.meter i{display:block;background:var(--green);height:100%;border-radius:5px}
+.mix{padding-top:18px}.ring{display:grid;place-items:center;width:157px;aspect-ratio:1;border-radius:50%;margin:0 auto 15px}
+.ring b{border-radius:50%;width:75%;aspect-ratio:1;display:grid;place-items:center;background:var(--bg);font-size:18px;letter-spacing:-.5px}
+.mix summary,.reportSession{display:flex;align-items:center;justify-content:space-between;font-size:15px;width:100%;gap:8px;text-align:left;color:var(--ink);padding:13px 0;border-bottom:1px solid var(--line)}
+.mix summary span,.reportSession span{overflow-wrap:anywhere;min-width:0}
+.mix summary i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.mix summary b,.reportSession b{margin-left:auto;font-weight:540;white-space:nowrap}
+.mix summary:after{content:"›";color:var(--muted)}
+.mix details[open] summary:after{transform:rotate(90deg)}
+.reportSession small{display:block;margin-top:4px}
+.heat{display:grid;gap:4px;margin:18px 0;align-items:center;grid-template-columns:repeat(12,minmax(0,1fr))}
+.heatCell{aspect-ratio:1;border-radius:4px;width:100%;background:color-mix(in srgb,var(--blue) var(--intensity),var(--wash))}
+.weeks{grid-auto-flow:column;grid-template-rows:repeat(7,auto)}
+.weeks .heatCell{background:color-mix(in srgb,var(--green) var(--intensity),var(--wash))}
+.hoursMap{grid-template-columns:28px repeat(12,minmax(0,1fr))}
+.heat small{font-size:11px}
+@media(max-width:800px){
+ .reportGrid{display:block}
+ .reports{padding:16px 14px 36px}
+ .reports section{padding:17px 15px}
+ .reports .periodHead{justify-content:center}
+ .periodRange{width:100%}.periodRange button{flex:1;padding:10px 4px;min-height:40px}
+ .reports #summary{min-height:44px;font-size:13px;gap:5px}
+ .reports .bars small{font-size:10px}
+ .reports .bars button>div{width:80%}
+ .reports .plot h2{font-size:40px}
+ .reports .between{gap:8px}
+ .reports .statsRows>div{font-size:14px}
+ .reports .statsRows b{text-align:right}
+ .reports .mapMode button{padding:8px}
+ .heat{gap:3px}
+}
+@media(max-width:760px){
+ .tools .actualSwitch,.brand .icon,.group .icon,.reports .nav button{min-width:44px;min-height:44px}
+ .tools #periodTitle{white-space:normal;overflow-wrap:normal;word-break:normal}
+ .drawer aside .foot{padding-bottom:20px}
+ .reports .nav button:not(.icon){font-size:14px}
+}
+</style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
 <script>// model
@@ -578,9 +654,9 @@ const key=(d=new Date())=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())]
 const C={Study:['#3678e8','#e5f0ff','#1f57ac'],Work:['#9560dc','#f0e9fe','#6634a7'],Personal:['#ed8c24','#fff0d9','#995006'],Health:['#20a477','#def6eb','#12694e'],Social:['#e35e91','#fce6f0','#a52a62']};
 const groups=Object.keys(C), defaults={...C}, color=c=>`--c:${C[c][0]};--tint:${C[c][1]};--fg:${C[c][2]}`;
 const storage='daily.calendar.account.1',blank=()=>({items:[],sessions:[],run:null,notes:{},events:[]});
-let today=key(),day=today,mini=today,view=small()?'Now':'Week',actual=false,panel=false,side=true,filters=new Set(groups),span=7,anchor=today,metric='done',chartDay=null;
+let today=key(),day=today,mini=today,view=small()?'Day':'Week',actual=false,panel=false,side=false,filters=new Set(groups),anchor=today,chartDay=null;
 const fields4=x=>Object.fromEntries(['untilDay','allDay','location','link','travel','alert','tint','zone','people','repeat','series','file'].filter(k=>x[k]!=null).map(k=>[k,x[k]]));
-const emptyTask=(date,at=null)=>({title:'',date,at,len:60,cat:'Study',fixed:false,flag:false,step:''});
+const emptyTask=(date,at=null)=>({title:'',date,at,len:60,cat:groups.includes('Study')?'Study':groups[0],fixed:false,flag:false,step:''});
 const snapshot=x=>({...fields4(x),date:x.date,at:x.at,len:x.len,cat:x.cat,flag:x.flag,title:x.title,fixed:x.fixed,step:x.step});
 function historical(x){let v=snapshot(x);delete v.file;return v}
 function create(y,when=Date.now()){let x={...emptyTask(y.date),...y,id:uid(),done:null,removed:false,created:when};x.history=[{...historical(x),when,type:'created'}];return x}
@@ -607,12 +683,12 @@ function ensureDates(list){
 }
 function refresh(jump){
  const next=host.read(),changed=!equal(next,baseline),themeChanged=host.dark()!==db.dark;
- const reload=changed&&(!equal(next.items,baseline.items)||!equal(next.sessions,baseline.sessions)||!equal(next.calendars,baseline.calendars)||next.template!==baseline.template);
+ const reload=changed&&(!equal(next.items,baseline.items)||!equal(next.sessions,baseline.sessions)||!equal(next.calendars,baseline.calendars)||!equal(next.groups,baseline.groups)||next.firstView!==baseline.firstView||next.template!==baseline.template);
  db.dark=host.dark();
  if(changed){
    if(reload){
      const hidden=groups.filter(c=>!filters.has(c));
-     db.mine=structuredClone(next);loadCalendars();hidden.forEach(c=>filters.delete(c));undoFn=null;
+     if(small()&&next.firstView!==baseline.firstView){calendarMode=next.firstView;if(cv())view=calendarMode}db.mine=structuredClone(next);loadCalendars();hidden.forEach(c=>filters.delete(c));undoFn=null;
      if(modal.open&&!$('live')){modal.close();notify('Schedule updated in Daily. Reopen to edit.')}
    }else{data().run=structuredClone(next.run);data().notes=structuredClone(next.notes)}
    if(!equal(next.run,baseline.run)){silence();quietUntil=0;if(modal.open&&$('live')){if(active())focusDialog();else modal.close()}}
@@ -620,8 +696,27 @@ function refresh(jump){
  }
  const warn=host.status();
  $('warning').textContent=warn;$('warning').hidden=!warn;
+ if(jump){
+   if(modal.open)modal.close();panel=false;
+   if(jump.insights){view='Insights';actual=false}
+   else if(view==='Insights')view=calendarMode
+ }
  if(jump?.date){view=calendarMode='Day';day=mini=jump.date;weekStart=null;actual=false;panel=false}
- if(jump||changed||themeChanged)render(!!jump?.date);
+ if(jump||changed||themeChanged)render(!!jump?.date||!!jump?.insights);
+ if(jump?.action){
+   const x=find(jump.id);
+   switch(jump.action){
+     case 'plan':edit(null,day,null,null,null,false,true);break;
+     case 'edit':if(x)edit(x,day);break;
+     case 'event':if(x){if(eventReady(x))eventChoice(x);else edit(x,day)}break;
+     case 'alerts':settings();break;
+     case 'files':files();break;
+     case 'analysis':exportDialog();break;
+     case 'prompt':show('AI instructions','<textarea readonly rows="16" id="output">'+esc(instructions())+'</textarea>'+btn('copy','primary','Copy instructions'));break;
+     case 'log':actualForm();break;
+     case 'backlog':backlog();break;
+   }
+ }
  if(jump?.paste)paste(jump.paste);
  if(jump?.event&&find(jump.event))eventChoice(find(jump.event));
 }
@@ -715,86 +810,221 @@ function arrange(xs){
  }).join('')
 }
 function empty(){return '<div class="empty">'+(actual?'No activities recorded.':filters.size===0?'All calendars hidden.':btn('add','text',ico('plus')+' Add to this day'))+'</div>'}
-function dayView(){
- const xs=partsOn(today),now=mins(Date.now()),isToday=true;
- let candidates=xs.filter(x=>open(x)&&!x.logged);
- let x=isToday&&(candidates.find(y=>y.id===active()?.task)||candidates.find(y=>y.at!=null&&y.at<=now&&y.at+y.len>now)||candidates.find(y=>y.at!=null)||candidates[0]);
- const time=x?.at==null?null:x.at+x.len,up=x&&x.at>now;
- const hero=x?`<section class="hero" style="${paint(x)}" data-drag="${x.id}"><div class="between"><b class="tag">${active()?.task===x.id?'Focusing':up?'Up next':'Now'} · ${x.cat}</b>${btn('quick','icon',ico('more'),x.id,'Task options')}</div>
- <h2>${btn('edit','title',mark(x)+esc(x.title),x.id)}</h2>${active()?.task===x.id?'<div class="nowClock ticker"></div>':''}${x.step?'<p>'+esc(x.step)+'</p>':''}<p>${range(x)} · ${time!=null&&!up&&time>now?duration(time-now)+' left in plan':duration(x.len)+' planned'}</p>
- ${!active()&&x.len>=5?'<small>Give it five minutes. Keep going if you want to.</small>':''}<div class="flex wrap">${btn('start','primary',ico('play')+(active()?.task===x.id?'View timer':'Start focus'),x.id)}${btn('done','standard',ico('check')+'Done',x.id)}</div></section>`:'';
- let rest=xs.filter(y=>y!==x);
- return `<section class="scroll"><div class="agenda"><div class="between"><h2>${long(today)}</h2>${!actual?ib('note','note','End-of-day reflection'):''}</div>${hero}
- ${hero&&rest.length?'<h3>Also today</h3>':''}${rest.map(y=>entry(y,!actual&&open(y)?ib('start','play','Start '+y.title,y.id):'')).join('')||(!x?empty():'')}
- ${btn('log','option logPast',ico('clock')+'Log past activity')}${isToday&&prior().length?btn('backlog','option',ico('undo')+' Unfinished from earlier days ('+prior().length+')'):''}
- ${!actual&&data().notes[today]?btn('note','note',esc(data().notes[today])):''}</div></section>`
-}
 
 // analysis
 // A task counts at most once per planned day, even after several moves.
 function stats(start,end){
  const rows={},records=[],sessions=data().sessions.filter(s=>s.focus!==false&&dateOf(s.start)>=start&&dateOf(s.start)<=end);
  for(let d=start;d<=end;d=add(d,1))rows[d]={date:d,n:0,done:0,begun:0,important:0,importantDone:0,plan:0,ms:0,moved:0,late:0,carried:0};
+ sessions.sort((a,b)=>a.start-b.start);
  for(let s of sessions)rows[dateOf(s.start)].ms+=s.ms;
  for(let x of data().items){
  const history=x.history, attempts=new Map();
  for(let h of history)if(h.date>=start&&h.date<=end&&!h.fixed&&!attempts.has(h.date)&&h.type!=='deleted')attempts.set(h.date,h);
  for(let [date,p] of attempts){
+ if(p.type==='timetable'&&date<today&&!baseline.dates.includes(date))continue;
  const row=rows[date], orig=history[0], done=x.done&&dateOf(x.done), started=sessions.find(s=>s.task===x.id&&dateOf(s.start)===date);
  const completed=done===date,carry=orig.date!==date;
  const moved=history.some((h,i)=>i&&history[i-1].date===date&&h.date!==date);
  const important=history.filter(h=>h.date===date).at(-1).flag;
  row.n++;if(completed)row.done++;if(started||completed)row.begun++;if(important){row.important++;if(completed)row.importantDone++}
- if(done>date)row.late++;if(carry)row.carried++;if(moved)row.moved++;row.plan+=p.len;
- records.push({date,id:x.id,title:p.title,category:p.cat,plannedStart:p.at==null?null:clock(p.at),plannedMinutes:p.len,important,carried:carry,moved,addedDuringDay:orig.when?dateOf(orig.when)===date:null,completedOnPlanDay:completed,completedOn:done||null,recordedStart:started?clock(mins(started.start)):null,startDelayMinutes:started&&p.at!=null?mins(started.start)-p.at:null,removed:x.removed})
+ if(done>date)row.late++;if(carry)row.carried++;if(moved)row.moved++;
+ const plannedMinutes=p.at==null||p.type==='timetable'||p.estimate===false?null:p.len;
+ row.plan+=plannedMinutes||0;
+ records.push({date,id:x.id,title:p.title,category:p.cat,plannedStart:p.at==null?null:clock(p.at),plannedMinutes,important,carried:carry,moved,addedDuringDay:orig.when?dateOf(orig.when)===date:null,completedOnPlanDay:completed,completedOn:done||null,recordedStart:started?clock(mins(started.start)):null,startDelayMinutes:started&&p.at!=null?mins(started.start)-p.at:null,removed:x.removed})
  }}
  const daily=Object.values(rows),total={};for(const k of Object.keys(daily[0]))if(k!=='date')total[k]=daily.reduce((a,r)=>a+r[k],0);
  return {start,end,daily,total,records,sessions}
 }
-const pct=(n,d)=>d?Math.round(n/d*100)+'%':'—',ratio=(n,d)=>d?n+'/'+d:'—',insRange=()=>span===7?[monday(anchor),add(monday(anchor),6)]:[add(anchor,1-span),anchor];
-function chartText(r){const detail=metric==='importantDone'?r.importantDone+'/'+r.important+' important':metric==='focus'?duration(Math.round(r.ms/60000))+' of '+duration(r.plan)+' focus':r.done+'/'+r.n+' done · '+r.begun+' started · '+duration(Math.round(r.ms/60000))+' focus';
- if(r.date>today)return `<strong>${short(r.date)}</strong><span>${r.n} planned · ${duration(r.plan)}</span>`;return `<strong>${short(r.date)}</strong><span>${detail}</span>`
-}
+const pct=(n,d)=>d?Math.round(n/d*100)+'%':'—',ratio=(n,d)=>d?n+'/'+d:'—';
 function dayFacts(date){
  const {records,total}=stats(date,date);
  const rows=records.map(y=>{
  const x=find(y.id);
  const status=y.completedOnPlanDay?'Done':y.completedOn?(y.completedOn>date?'Done later':'Done earlier'):y.removed?'Removed':y.moved?'Moved':y.recordedStart?'Started':date>today?'Planned':'Open';
  let m=data().sessions.filter(s=>s.focus!==false&&s.task===y.id&&dateOf(s.start)===date).reduce((a,s)=>a+s.ms,0);
- return '<div class="factRow"><span>'+mark({flag:y.important})+esc(y.title)+'<span class="muted">'+(y.plannedStart||'Anytime')+' · '+duration(y.plannedMinutes)+' planned'+(m?' · '+duration(Math.round(m/60000))+' focused':'')+'</span></span><small>'+status+(y.moved&&x.date!==date?' · '+short(x.date):'')+'</small></div>'
+ return '<div class="factRow"><span>'+mark({flag:y.important})+esc(y.title)+'<span class="muted">'+(y.plannedStart||'Anytime')+' · '+(y.plannedMinutes==null?'No estimate':duration(y.plannedMinutes)+' planned')+(m?' · '+duration(Math.round(m/60000))+' focused':'')+'</span></span><small>'+status+(y.moved&&x.date!==date?' · '+short(x.date):'')+'</small></div>'
  }).join('');
  return '<div class="between"><h3>'+short(date)+' · '+total.n+' planned</h3>'+btn('day','text','Open day',date)+'</div>'+ (rows||'<p class="fine">No planned tasks.</p>')
 }
+let period='Week',customPeriod=[add(today,-29),today],mapMode='Focus',chartRows=[];
+function insRange(){
+ if(period==='Custom')return customPeriod;
+ if(period==='Week')return [monday(anchor),add(monday(anchor),6)];
+ const a=period==='Year'?anchor.slice(0,4)+'-01-01':first(anchor);
+ return [a,add(month(a,period==='Year'?12:1),-1)]
+}
+function setPeriod(p){
+ if(p==='Custom'){
+   const [a,z]=insRange();
+   show('Custom range',`<form id="choosePeriod"><label>From<input type="date" name="from" required value="${a}"></label><label>Through<input type="date" name="through" required value="${z}"></label><p class="fine">Choose up to 366 days.</p><div class="actions"><button class="primary">Show insights</button></div></form>`);
+   $('choosePeriod').onsubmit=e=>{
+     e.preventDefault();const f=e.target.elements,a=f.from.value,z=f.through.value;
+     if(!valid(a)||!valid(z)||a>z||diff(z,a)>365)return alert('Choose a range of 1–366 days.');
+     customPeriod=[a,z];period=p;anchor=a;chartDay=null;modal.close();render(true)
+   };
+ }else{period=p;chartDay=null;render(true)}
+}
+function movePeriod(n){
+ if(period==='Custom'){
+   const [a,z]=customPeriod;customPeriod=customPeriod.map(d=>add(d,n*(1+diff(z,a))));anchor=customPeriod[0]
+ }else anchor=period==='Week'?add(anchor,n*7):month(anchor,(period==='Year'?12:1)*n)
+}
+const focusTime=ms=>duration(Math.round(ms/60000));
+function subjectInfo(cat){
+ const o=data().groups.find(g=>slug(g.name)===slug(cat||'')),p=o?.parent&&data().groups.find(g=>g.key===o.parent);
+ return {parent:p?.name||o?.name||cat||'Other',archived:!!(o?.archived||o?.hiddenByParent)}
+}
+function patterns(report){
+ const {records,sessions,daily}=report,minutes=new Map(),hours=Array.from({length:7},()=>Array(12).fill(0));
+ const split=new Map();
+ for(const s of sessions){
+   const key=dateOf(s.start)+'|'+s.task;
+   if(s.task)minutes.set(key,(minutes.get(key)||0)+s.ms);
+   const name=s.cat||'Other',info=subjectInfo(name);
+   if(!split.has(name))split.set(name,{name,...info,ms:0});
+   split.get(name).ms+=s.ms;
+   let remaining=s.ms;
+   for(const [a,b] of intervals(s)){
+     for(let t=a;t<b&&remaining>0;){
+       const next=new Date(t);next.setMinutes(60,0,0);
+       const end=Math.min(b,t+remaining,Math.max(t+1,+next));
+       hours[wd(dateOf(t))][Math.floor(mins(t)/120)]+=end-t;
+       remaining-=end-t;t=end
+     }
+   }
+ }
+ const delays=[],estimates=[],study=new Map();
+ for(const r of records){
+   if(r.startDelayMinutes!=null)delays.push(r.startDelayMinutes);
+   const observed=minutes.get(r.date+'|'+r.id);
+   if(r.completedOnPlanDay&&r.plannedMinutes&&observed){
+     estimates.push({date:r.date,id:r.id,planned:r.plannedMinutes,focused:Math.round(observed/60000)})
+   }
+   if(r.plannedStart&&subjectInfo(r.category).parent==='Study'){
+     const first=study.get(r.date);
+     if(!first||r.plannedStart<first.plannedStart)study.set(r.date,r);
+   }
+ }
+ delays.sort((a,b)=>a-b);
+ const median=delays.length?Math.round((delays[(delays.length-1)>>1]+delays[delays.length>>1])/2):null;
+ let missed=0,recovered=0;
+ for(const [d,r] of study){
+   const threshold=stamp(d,toMin(r.plannedStart))+600000;
+   if(threshold>=Date.now()||r.completedOnPlanDay&&!r.recordedStart||r.startDelayMinutes!=null&&r.startDelayMinutes<=10)continue;
+   missed++;
+   if(sessions.some(s=>dateOf(s.start)===d&&s.start>threshold&&subjectInfo(s.cat).parent==='Study'))recovered++
+ }
+ return {focusBySubject:[...split.values()].sort((a,b)=>b.ms-a.ms),focusByWeekdayMs:hours,
+   focusDays:daily.filter(d=>d.ms>0).length,completionDays:daily.filter(d=>d.done).length,
+   starts:{medianDelayMinutes:median,recorded:delays.length,onTime:delays.filter(n=>n<=0).length,unknown:records.filter(r=>r.plannedStart&&!r.recordedStart).length},
+   estimates,recovery:{missed,recovered},definitions:'Focus credited to session start date. Hour matrix starts Monday at midnight in 2-hour local bins, excluding pauses. Estimates compare completed tasks with explicit lengths to linked focus that day. Recovery counts Study focus after missing the first scheduled Study start by over 10 min. Untimed completions excluded from recovery.'}
+}
+function breakdown(parts,total){
+ if(!total)return '<p class="fine">Finish a focus session to see the breakdown.</p>';
+ const groups=new Map();
+ for(const x of parts){
+   if(!groups.has(x.parent))groups.set(x.parent,{name:x.parent,ms:0,parts:[]});
+   const g=groups.get(x.parent);g.ms+=x.ms;g.parts.push(x)
+ }
+ let angle=0;
+ const sorted=[...groups.values()].sort((a,b)=>b.ms-a.ms);
+ const colors=sorted.map(g=>{const start=angle;angle+=g.ms/total*360;return (C[g.name]?.[0]||'#008fa8')+' '+start+'deg '+angle+'deg'});
+ const rows=sorted.map(g=>{
+   const info=`<span><i style="background:${C[g.name]?.[0]||'#008fa8'}"></i>${esc(g.name)}</span><b>${focusTime(g.ms)} · ${pct(g.ms,total)}</b>`;
+   return `<details><summary>${info}</summary>${g.parts.map(x=>`<div class="between fine"><span>${esc(x.name)}${x.archived?' · archived':''}</span>${focusTime(x.ms)}</div>`).join('')}</details>`
+ }).join('');
+ return `<div class="mix"><div class="ring" style="background:conic-gradient(${colors.join(',')})"><b>${focusTime(total)}</b></div><div>${rows}</div></div>`
+}
+function heatMaps(a,z,p){
+ const end=z>today?today:z,start=add(monday(end),-77);
+ const cells=stats(start,add(start,83)).daily,focus=mapMode==='Focus';
+ const max=Math.max(1,...cells.filter(d=>d.date<=end).map(d=>d.ms));
+ const activity=cells.map(d=>{
+   if(d.date>end)return '<i class="heatCell" style="--intensity:0%;opacity:.36"></i>';
+   const value=focus?d.ms/max:d.n?d.done/d.n:0;
+   return btn('day','heatCell','',d.date,short(d.date)+' · '+(focus?focusTime(d.ms):d.done+'/'+d.n+' done'),'style="--intensity:'+Math.round(value?20+80*value:0)+'%"')
+ }).join('');
+ const peak=Math.max(1,...p.focusByWeekdayMs.flat());
+ const matrix=p.focusByWeekdayMs.map((r,i)=>'<small>'+weekdays[i]+'</small>'+r.map((v,j)=>`<i class="heatCell" title="${weekdays[i]} · ${j*2}:00 · ${focusTime(v)}" style="--intensity:${Math.round(v?20+80*v/peak:0)}%"></i>`).join('')).join('');
+ const hour=p.focusByWeekdayMs[0].map((_,j)=>p.focusByWeekdayMs.reduce((sum,r)=>sum+r[j],0));
+ const h=hour.indexOf(Math.max(...hour))*2;
+ return `<div class="reportGrid"><section><div class="between wrap"><h3>Consistency</h3>${segment('mapMode',['Focus','Done'],mapMode)}</div>
+ <p class="fine">12 weeks through ${short(end)} · ${focus?'time focused':'share completed'}</p><div class="heat weeks">${activity}</div>
+ <p class="fine">Each column starts Monday. Tap a day to open it.</p></section>
+ <section><h3>Focus by time of day</h3><p class="fine">${p.focusBySubject.length?'Most time recorded from '+clock(h*60)+' to '+clock((h+2)*60):'No recorded focus in this period'}</p>
+ <div class="heat hoursMap">${matrix}<i></i>${Array.from({length:12},(_,i)=>'<small>'+(i%2?'':pad(i*2))+'</small>').join('')}</div><p class="fine">Two-hour intervals · stronger colors show more time</p></section></div>`
+}
+function summarize(o){
+ return `<strong>${o.label}</strong><span>${o.date>today?'Planned '+duration(o.plan):focusTime(o.ms)+' focused · '+duration(o.plan)+' planned · '+o.done+'/'+o.n+' done'}</span>`
+}
+function groupChart(daily){
+ const bins=new Map(),byMonth=daily.length>62,byWeek=!byMonth&&daily.length>31;
+ for(const d of daily){
+   const k=byMonth?first(d.date):byWeek?monday(d.date):d.date;
+   if(!bins.has(k))bins.set(k,{date:d.date,label:byMonth?fmt(k,{month:'short',year:'numeric'}):short(d.date),ms:0,plan:0,n:0,done:0});
+   const b=bins.get(k);for(const n of ['ms','plan','n','done'])b[n]+=d[n];b.last=d.date
+ }
+ return [...bins.values()]
+}
+function factsFor(o){
+ return o.date===o.last?dayFacts(o.date):'<div class="between"><b>'+short(o.date)+' – '+short(o.last)+'</b>'+btn('day','text','Open first day',o.date)+'</div>'
+}
 function insights(){
- const [a,z]=insRange(),{daily:rows}=stats(a,z),{total:t,records}=stats(a,z>today&&a<=today?today:z),r=rows.find(x=>x.date===chartDay)||rows.find(x=>x.date===today)||rows.at(-1);
- chartDay=r.date;
- const tile=(title,value,sub,m)=>btn('metric','tile '+(metric===m?'picked':''),' <span>'+title+'</span><b>'+value+'</b><small>'+sub+'</small>',m);
- const val=o=>metric==='focus'?Math.round(o.ms/60000):o[metric],den=o=>metric==='focus'?o.plan:metric==='importantDone'?o.important:o.n;
- const longest=Math.max(1,...rows.map(o=>den(o)?val(o)/den(o):1));
- const delays=records.filter(x=>x.startDelayMinutes!=null);
- return `<div class="scroll"><div class="stats">
- <div class="between wrap"><div class="flex nav">${ib('statsNav','prev','Earlier range','-1')}<strong>${short(a)} – ${short(z)} ${z.slice(0,4)}</strong>${ib('statsNav','next','Later range','1')}</div>${segment('span',['7 days','30 days'],span+' days')}</div>
- ${z>today?'<p class="fine" style="margin:8px 0 0">'+(a<=today?'Totals through '+short(today):'Future plan · no execution yet')+'</p>':''}<div class="tiles">
- ${tile('Completed',pct(t.done,t.n),t.done+' of '+t.n+' tasks','done')}
- ${tile('Started',pct(t.begun,t.n),t.begun+' of '+t.n+' tasks','begun')}
- ${tile('Important',ratio(t.importantDone,t.important),'Completed','importantDone')}
- ${tile('Focus',duration(Math.round(t.ms/60000)),duration(t.plan)+' planned','focus')}</div>
- <section class="plot"><div class="between wrap"><h2>${({done:'Completion',begun:'Initiation',importantDone:'Important tasks',focus:'Focus time'})[metric]}</h2>${btn('statsToday','text','Current range')}</div>
- <div id="summary">${chartText(r)}</div><div id="chart" class="bars">${rows.map((o,i)=>{
- let amt=val(o),max=den(o),h=max?amt/max/longest*100:amt?100:0;
- return btn('scrub',(o.date===chartDay?'picked ':'')+(o.date>today?'future':''),`<div><i style="height:${h}%"></i></div><small>${span===7?weekdays[i]:i%5===0?num(o.date):''}</small>`,o.date,short(o.date)+' · '+amt+' / '+max)
- }).join('')}</div></section>
- <div id="dayFacts">${dayFacts(r.date)}</div><div class="statsRows">${[['Rescheduled',t.moved],['Carried forward',t.carried],['Completed later',t.late],['Added on the day',records.filter(x=>x.addedDuringDay).length],['Average start delay',delays.length?Math.round(delays.reduce((n,x)=>n+x.startDelayMinutes,0)/delays.length)+' min':'Unknown']].map(([k,v])=>'<div class="between"><span>'+k+'</span><b>'+v+'</b></div>').join('')}</div>
- <p class="fine">Counts each task once per planned day, including moved or removed work. Current-week totals run through today. Pale stripes indicate future days. Completed tasks count as started, even when the start time is unknown. Focus compares saved sessions with planned task minutes. Fixed events are excluded.</p>
- ${attendancePanel(a,z)}<div class="flex wrap">${btn('export','primary',ico('copy')+'Copy for AI')+btn('note','standard','Daily reflection')}</div></div></div>`
+ const [a,z]=insRange(),end=z>today&&a<=today?today:z,report=stats(a,end),{total:t,sessions,records}=report;
+ const p=patterns(report),est=p.estimates,starts=p.starts,delay=starts.medianDelayMinutes;
+ const prevEnd=add(a,-1),prevStart=period==='Month'||period==='Year'?month(a,period==='Year'?-12:-1):add(a,-1-diff(z,a));
+ const until=add(prevStart,diff(end,a)),prev=stats(prevStart,z===end||until>prevEnd?prevEnd:until).total;
+ const delta=t.ms-prev.ms;
+ chartRows=groupChart(end===z?report.daily:stats(a,z).daily);
+ const current=chartRows.find(r=>r.date===chartDay)||chartRows.find(r=>r.date<=today&&r.last>=today)||chartRows.at(-1);
+ chartDay=current.date;
+ const ceiling=Math.max(60,...chartRows.map(o=>Math.max(o.ms/60000,o.plan)));
+ const dailyMonths=diff(z,a)>=62;
+ const bars=chartRows.map((o,i)=>{
+   const label=period==='Week'?weekdays[i]:dailyMonths&&i%Math.ceil(chartRows.length/12)===0?fmt(o.date,{month:'short'}).slice(0,small()?1:3):!dailyMonths&&i%Math.ceil(chartRows.length/7)===0?num(o.date):'';
+   return btn('scrub',o===current?'picked':'',`<div><i style="height:${100*o.ms/60000/ceiling}%"></i>${o.plan?'<em style="bottom:'+100*o.plan/ceiling+'%"></em>':''}</div><small>${label}</small>`,o.date,o.label+' · '+focusTime(o.ms)+' focused')
+ }).join('');
+ const line=(k,v)=>'<div class="between"><span>'+k+'</span><b>'+v+'</b></div>';
+ const actual=est.reduce((n,r)=>n+r.focused,0),planned=est.reduce((n,r)=>n+r.planned,0);
+ const caption=period==='Year'?a.slice(0,4):period==='Month'?fmt(a,{month:'long',year:'numeric'}):short(a)+' – '+short(z)+' '+z.slice(0,4);
+ return `<div class="scroll"><div class="stats reports">
+ <div class="between wrap"><h1>Insights</h1>${btn('export','text',ico('copy')+'Copy for AI')}</div>
+ <div class="periodHead between wrap">${segment('periodRange',['Week','Month','Year','Custom'],period)}<div class="flex nav">${ib('statsNav','prev','Previous period','-1')+btn('statsToday','',caption,'','Return to current period')+ib('statsNav','next','Next period','1')}</div></div>
+ <section class="plot">
+ <div class="fine">Focused${end<z?' through '+short(end):a>today?' · future plan':''}</div>
+ <h2>${focusTime(t.ms)}</h2>
+ <p class="fine">${a>today?'No execution yet':!prev.ms?'No recorded focus in the previous period':(delta===0?'Same as last period':focusTime(Math.abs(delta))+(delta>0?' more':' less')+' than the previous period')}</p>
+ <div class="legend"><span>● Focus</span> &nbsp; ━ Planned</div>
+ <div id="chart" class="bars">${bars}</div><div id="summary" aria-live="polite">${summarize(current)}</div>
+ <details><summary>Day breakdown</summary><div id="dayFacts">${factsFor(current)}</div></details></section>
+ <div class="reportGrid"><section><h3>Plan & execution</h3>
+ <div class="headline">${pct(t.done,t.n)} <small>${t.done} of ${t.n} completed</small></div>
+ <div class="meter"><i style="width:${t.n?t.done/t.n*100:0}%"></i></div>
+ <div class="statsRows">${line('Started',ratio(t.begun,t.n))+line('Important completed',ratio(t.importantDone,t.important))+line('Moved to another day',t.moved)+line('Completed later',t.late)+line('Planned time',duration(t.plan))}</div>
+ <p class="fine">One count per planned task per day, including moves. Events stay separate. Only explicit durations contribute to planned time.</p></section>
+ <section><h3>Where time went</h3>${breakdown(p.focusBySubject,t.ms)}</section></div>
+ ${heatMaps(a,z,p)}
+ <section><h3>Starting & finishing</h3><div class="statsRows">
+ ${line('Median start',delay==null?'Unknown':delay===0?'On time':Math.abs(delay)+' min '+(delay>0?'late':'early'))}
+ ${line('On time or earlier',ratio(starts.onTime,starts.recorded))+line('Unknown starts',starts.unknown)}
+ ${line('Study recovery',ratio(p.recovery.recovered,p.recovery.missed))}
+ ${line('Estimate accuracy',est.length?pct(est.filter(e=>Math.abs(e.focused-e.planned)<=e.planned*.2).length,est.length)+' within 20%':'No matches')}
+ </div><p class="fine">${est.length?duration(actual)+' focused vs '+duration(planned)+' planned across '+est.length+' completed, timed tasks. ':''}Start times use the first linked session. Checking Done alone counts as started but gives no start time. Recovery measures days you focused on Study after missing its first start by over ten minutes.</p></section>
+ ${attendancePanel(a,end)}
+ <section><details><summary>Focus sessions · ${sessions.length}</summary>${[...sessions].reverse().map(s=>btn('session','reportSession','<span>'+esc(s.title||s.cat)+'<small>'+short(dateOf(s.start))+' · '+clock(mins(s.start))+' · '+esc(s.cat)+'</small></span><b>'+focusTime(s.ms)+'</b>',s.id)).join('')}</details></section>
+ </div></div>`
 }
 function scrub(e){
- const chart=$('chart'),rect=chart.getBoundingClientRect(), index=clamp(Math.floor((e.clientX-rect.left)/rect.width*span),0,span-1);
- selectChart(chart.children[index].dataset.id)
+ const chart=$('chart'),rect=chart.getBoundingClientRect(),n=chart.children.length;
+ selectChart(chart.children[clamp(Math.floor((e.clientX-rect.left)/rect.width*n),0,n-1)].dataset.id)
 }
 function selectChart(id){
- if(chartDay===id)return;chartDay=id;$('dayFacts').innerHTML=dayFacts(id);for(let el of $('chart').children)el.classList.toggle('picked',el.dataset.id===id);
- $('summary').innerHTML=chartText(stats(id,id).daily[0])
+ if(chartDay===id)return;
+ const o=chartRows.find(x=>x.date===id);if(!o)return;
+ chartDay=id;$('dayFacts').innerHTML=factsFor(o);
+ for(let el of $('chart').children)el.classList.toggle('picked',el.dataset.id===id);
+ $('summary').innerHTML=summarize(o)
 }
 const durations=['Today','Tomorrow','This week','Next week','Last 7 days','Last 30 days','Custom'];
 function exportDialog(){
@@ -816,7 +1046,7 @@ function generateExport(f){
  if(!Object.keys(f).some(k=>/^f\d$/.test(k)))return alert('Choose something to include.');
  const {total:t,daily,records,sessions}=stats(a,z),inRange=x=>x.date>=a&&x.date<=z;
  const out={from:a,through:z,asOf:timeText(Date.now()),zone:Intl.DateTimeFormat().resolvedOptions().timeZone,sample:db.sample};
- if(f.f0)out.schedule=items().filter(inRange).sort(sort).map(x=>({...snapshot(x),id:x.id,at:x.at==null?null:clock(x.at),completed:x.legacyDone?dateOf(x.done):timeText(x.done)}));
+ if(f.f0)out.schedule=items().filter(inRange).sort(sort).map(x=>({...snapshot(x),len:x.legacy||x.estimate===false||x.at==null?null:x.len,id:x.id,at:x.at==null?null:clock(x.at),completed:x.legacyDone?dateOf(x.done):timeText(x.done)}));
  const attendance=attendanceStats(a,z);
  if(f.f1){out.execution=records;out.eventAttendance=attendance.events;out.manualActivities=data().sessions.filter(s=>s.source==='manual'&&dateOf(s.start)>=a&&dateOf(s.start)<=z).map(s=>({id:s.id,title:s.title,task:s.task,category:s.cat,start:timeText(s.start),end:timeText(s.end),countsAsFocus:!!s.focus,source:'manual'}))}
  if(f.f2){
@@ -824,11 +1054,12 @@ function generateExport(f){
  let h=Math.floor(toMin(x.plannedStart)/180)*3,k=clock(h*60)+'-'+clock((h+3)*60);
  let b=buckets[k]??={planned:0,completed:0};b.planned++;if(x.completedOnPlanDay)b.completed++
  }
- const categories={};for(let c of groups){let list=records.filter(x=>x.category===c&&x.startDelayMinutes!=null);if(list.length)categories[c]=Math.round(list.reduce((a,x)=>a+x.startDelayMinutes,0)/list.length)}
+ const categories={};for(let c of new Set(records.map(x=>x.category))){let list=records.filter(x=>x.category===c&&x.startDelayMinutes!=null);if(list.length)categories[c]=Math.round(list.reduce((a,x)=>a+x.startDelayMinutes,0)/list.length)}
  const unique=[...new Set(records.map(y=>y.id))].map(find);const moved=unique.map(x=>({title:x.history[0].title,moves:x.history.filter(h=>h.type==='moved').length})).filter(x=>x.moves).sort((a,b)=>b.moves-a.moves);
  out.stats={eventAttendance:attendance.counts,manualFocusSeconds:Math.round(sessions.filter(s=>s.source==='manual').reduce((n,s)=>n+s.ms,0)/1000),uniqueTasks:unique.length,eventuallyCompleted:unique.filter(x=>x.done).length,mostRescheduled:moved.slice(0,10),definition:'n = task-days including moved or removed tasks and future plans. begun includes completions without recorded starts. done = completed on planned day. plan = planned task minutes. ms = saved focus milliseconds attributed to session start date. late = completed later. Fixed events excluded. Confirmed event minutes never count as focus. Manual activities marked as focus are included once in sessions by ID.',total:t,daily,byPlannedHour:buckets,averageStartDelayMinutes:categories}
  }
- if(f.f3)out.sessions=sessions.map(s=>({id:s.id,source:s.source||'timer',task:s.task,title:s.title,start:timeText(s.start),end:timeText(s.end),activeSeconds:Math.round(s.ms/1000)}));
+ if(f.f2)out.stats.behavior=patterns(stats(a,z));
+ if(f.f3)out.sessions=sessions.map(s=>({id:s.id,source:s.source||'timer',task:s.task,category:s.cat,title:s.title,start:timeText(s.start),end:timeText(s.end),activeSeconds:Math.round(s.ms/1000)}));
  if(f.f4)out.history=data().items.filter(x=>x.history.some(inRange)).map(x=>({id:x.id,moves:x.history.filter(h=>h.type==='moved').length,history:x.history.map(h=>({...h,at:h.at==null?null:clock(h.at),when:h.when?timeText(h.when):null}))})).sort((a,b)=>b.moves-a.moves);
  if(f.f5)out.reflections=Object.fromEntries(Object.entries(data().notes).filter(([d])=>d>=a&&d<=z));
  show('Review export','<textarea id="output" readonly rows="15">'+esc('DAILY-ANALYSIS\n'+JSON.stringify(out,(k,v)=>['file','people','link'].includes(k)?undefined:v)+'\nEND-ANALYSIS')+'</textarea><p class="fine">History follows included tasks across dates, including moves outside the selected period.</p><div class="actions">'+btn('export','standard','Back')+btn('copy','primary','Copy to clipboard')+'</div>',true)
@@ -870,7 +1101,7 @@ function paste(text=''){
 function parse(txt){
  const parsed=[],errors=[],notes=new Set(),dates=new Set();let format='',d='',last=null,tt=false,step='',replace=false;
  const resolve=s=>s==='today'?today:s==='tomorrow'?add(today,1):s;
- const cat=(s,f)=>groups.find(g=>slug(g)===s?.toLowerCase())||(f?'Personal':'Study');
+ const cat=(s,f)=>groups.find(g=>slug(g)===s?.toLowerCase())||[f?'Personal':'Study',groups[0]].find(g=>groups.includes(g));
  for(let [i,line] of txt.split(/\r?\n/).entries()){
  let l=line.trim().replace(/^[>*•\s]+/,'').trim();if(!l||l.startsWith(String.fromCharCode(96).repeat(3)))continue;
  const err=v=>errors.push('Line '+(i+1)+' · '+v);
@@ -931,7 +1162,7 @@ function applyPlan(){
  const {incoming,remove}=preview,added=incoming.map(y=>create(y));
  commit('calendar.imported',()=>{
  for(let x of remove)revise(x,{removed:true},'deleted');
- data().items.push(...added);weekStart=null;revealTime=added[0]?.at;day=mini=(added[0]||remove[0]).date;actual=false;filters=new Set(groups);if(['Insights','Now','Year'].includes(view))view='Day'
+ data().items.push(...added);weekStart=null;revealTime=added[0]?.at;day=mini=(added[0]||remove[0]).date;actual=false;filters=new Set(Object.keys(C));if(['Insights','Year'].includes(view))view='Day'
  },{reset:true,msg:'Imported '+added.length+' items',undo:()=>{data().items=data().items.filter(x=>!added.includes(x));for(let x of remove){x.removed=false;x.history.pop()}}})
 }
 
@@ -1002,7 +1233,7 @@ function begin(x,swap=false){
  const t=Date.now();
  commit('focus.started',()=>{
  if(active()){if(!swap)return false;finish(false,t)}
- data().run={id:'s-'+t,task:x.id,title:x.title,cat:x.cat,start:t,segments:[[t,null]],target:x.len,paused:false};
+ data().run={id:'s-'+t,task:x.id,title:x.title,cat:x.cat,start:t,segments:[[t,null]],target:x.legacy||x.at==null||x.estimate===false?host.defaultFocus():x.len,paused:false};
  },{id:x.id,msg:'Focusing · '+x.len+' min target'})
 }
 function finish(done,t=Date.now()){
@@ -1040,14 +1271,16 @@ function settings(){
 
 // series
 let revealTime=null,weekStart=null,calendarMode='Week',zoom=+db.zoom||70,density=db.density||(small()?'Stacked':'Details'),undoStack=[],redoStack=[],pending=null;
-const slug=s=>s.toLowerCase().replace(/ +/g,'-'),diff=(a,b)=>Math.round((local(a)-local(b))/86400000);
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),diff=(a,b)=>Math.round((local(a)-local(b))/86400000);
 const palette=['#ff3b30','#ff9500','#2cb964','#00a6b8','#007aff','#8956dd','#ee4988','#7f858c'];
 const customColor=h=>[h,'color-mix(in srgb,'+h+' 15%,var(--bg))','color-mix(in srgb,'+h+' 68%,#111)'];
 const paint=x=>x.tint?'--c:'+x.tint+';--tint:'+customColor(x.tint)[1]+';--fg:'+customColor(x.tint)[2]:color(x.cat);
 function loadCalendars(){
  for(const k of Object.keys(C))delete C[k];Object.assign(C,defaults);
  for(const [k,h] of Object.entries(data().calendars||{}))C[k]=customColor(h);
- groups.splice(0,groups.length,...Object.keys(C));filters=new Set(groups);
+ const activeGroups=data().groups.filter(o=>!o.archived&&!o.hiddenByParent);
+ for(const o of data().groups)if(!C[o.name])C[o.name]=customColor(o.color);
+ groups.splice(0,groups.length,...activeGroups.map(o=>o.name));filters=new Set(Object.keys(C));
  undoStack=[];redoStack=[]
 }
 loadCalendars();
@@ -1132,20 +1365,10 @@ function conflicts(a,b){
  const k=diff(a.date,b.date)*1440+a.at;
  return k-(a.travel||0)<b.at+b.len&&b.at-(b.travel||0)<k+a.len
 }
-function newCalendar(){
- show('New calendar',`<form id="newCat"><input name="name" placeholder="Calendar name" maxlength="24" pattern="[A-Za-z0-9 ]+" required autofocus><label>Colour<input name="color" type="color" value="#008fa8"></label><p class="fine">Use letters, numbers and spaces. A corresponding category becomes available for AI imports.</p><div class="actions"><button class="primary">Create</button></div></form>`)
-}
-document.addEventListener('submit',e=>{
- if(e.target.id!=='newCat')return;
- let f=new FormData(e.target),name=f.get('name').trim().replace(/\s+/g,' '),h=f.get('color');
- if(!name||name in C||groups.some(c=>slug(c)===slug(name)))return alert('Use a unique calendar name.');
- commit('calendars.add',()=>{data().calendars??={};data().calendars[name]=h;C[name]=customColor(h);groups.push(name);filters.add(name)},{msg:'Created '+name})
-})
-
 
 // interchange
 function files(){
- show('Calendar files',`<p>Share a copy or import an .ics file. Guests are listed in the file. Nothing is sent to anyone.</p><div class="choices">${btn('download','standard','Export visible calendars (.ics)')}<label>Import from file<input type="file" id="ics" accept=".ics,text/calendar"></label></div><p class="fine">V4 exports each occurrence individually. Import supports dated events, basic repeat rules and all-day spans. Review the preview for skipped items.</p>`);
+ show('Calendar files',`<p>Share a copy or import an .ics file. Guests are listed in the file. Nothing is sent to anyone.</p><div class="choices">${btn('download','standard','Export visible calendars (.ics)')}<label>Import from file<input type="file" id="ics" accept=".ics,text/calendar"></label></div><p class="fine">Daily exports each occurrence individually. Import supports dated events, basic repeat rules and all-day spans. Review the preview for skipped items.</p>`);
  $('ics').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>3000000)return alert('Choose a file smaller than 3 MB.');try{readICS(await file.text())}catch(err){alert(err.message)}}
 }
 const icalStr=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&').replace(/\r/g,'');
@@ -1188,7 +1411,7 @@ function readICS(text){
  let len=a.at==null?clamp(+val('X-DAILY-MINUTES')||30,1,1440):b?diff(b.date,a.date)*1440+b.at-a.at:60;
  if(len<=0)throw Error('Invalid duration');
  const alert=part.match(/TRIGGER:-PT(\d+)M/);
- let x={...emptyTask(a.date,a.at),title:val('SUMMARY')||'Untitled event',len,fixed,allDay,untilDay:allDay&&b?add(b.date,-1):null,step:val('DESCRIPTION').slice(0,400),location:val('LOCATION'),link:/^https?:\/\//.test(val('URL'))?val('URL'):'',cat:groups.find(g=>g===val('CATEGORIES'))||'Personal',flag:!fixed&&val('PRIORITY')==='1',people:get('ATTENDEE').map(t=>t[1].replace(/^mailto:/i,'')).join(', '),alert:alert?+alert[1]:null};
+ let x={...emptyTask(a.date,a.at),title:val('SUMMARY')||'Untitled event',len,fixed,allDay,untilDay:allDay&&b?add(b.date,-1):null,step:val('DESCRIPTION').slice(0,400),location:val('LOCATION'),link:/^https?:\/\//.test(val('URL'))?val('URL'):'',cat:groups.find(g=>g===val('CATEGORIES'))||(groups.includes('Personal')?'Personal':groups[0]),flag:!fixed&&val('PRIORITY')==='1',people:get('ATTENDEE').map(t=>t[1].replace(/^mailto:/i,'')).join(', '),alert:alert?+alert[1]:null};
  let occurrences=[x];
  if(val('RRULE')){
  const rr=Object.fromEntries(val('RRULE').split(';').map(s=>s.split('=')));
@@ -1222,16 +1445,17 @@ function reminders(){
 
 // calendar
 Object.assign(paths,{repeat:'M3 11V8q0-3 3-3h14l-3-3m3 3-3 3M21 13v3q0 3-3 3H4l3 3m-3-3 3-3',chart:'M4 20v-6m8 6V4m8 16V9',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5M18.5 18.5 20 20M4 20l1.5-1.5M18.5 5.5 20 4',redo:'M20 4v6h-6m6 0a9 9 0 1 0-2 8',expand:'M5 8h14M5 16h14M12 2v3M12 19v3',folder:'M3 6h7l2 2h9v12H3z',arrow:'M3 12h17m-6-6 6 6-6 6',pin:'M19 10q0 5-7 12Q5 15 5 10a7 7 0 0 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0'});
-const sections=['Now','Calendar','Insights'],cv=()=>!['Now','Insights'].includes(view),cols=()=>view==='Day'?1:small()?3:7;
+const cv=()=>view!=='Insights',cols=()=>view==='Day'?1:small()?3:7;
 function visibleDays(){return view==='Day'?[day]:days(weekStart||(small()?add(monday(day),clamp(wd(day)-1,0,4)):monday(day)),cols())}
-const sectionNav=()=>`<div class="sectionNav">${sections.map((s,i)=>btn('section',(cv()?s==='Calendar':view===s)?'selected':'',ico(['sun','calendar','chart'][i])+'<span>'+s+'</span>',s)).join('')}</div>`;
+function phoneTools(){
+ return '<div class="phoneTools">'+ib('panel','panel','Filters and tools')+ib('display','gear','View options')+btn('today','text','Today')+ib('search','search','Search')+ib('add','plus',actual?'Log past activity':'Add item')+'</div>'
+}
 function sidebar(){
- return `<aside><div class="brand between"><button type="button" data-cmd="home" aria-label="Back to Daily"><strong><span class="dateIcon"><small>${weekdays[wd(today)].toUpperCase()}</small>${num(today)}</span> Daily</strong></button>${ib('panel','panel','Hide sidebar')}</div>
- ${sectionNav()}
- <div class="group"><div class="between"><h3>My calendars</h3>${ib('newCat','plus','New calendar')}</div>
+ return `<aside><div class="brand between"><strong>Calendar</strong>${ib("panel","panel","Close filters")}</div>
+<div class="group"><div class="between"><h3>Categories</h3>${ib('newCat','plus','New calendar')}</div>
  ${groups.map(c=>btn('filter','option','<span class="box '+(filters.has(c)?'checked':'')+'" style="'+color(c)+'">'+ico('check')+'</span>'+esc(c),c,'','aria-pressed="'+filters.has(c)+'"')).join('')}</div>
- <div class="group shortcuts">${btn('backlog','option',ico('undo')+'Unfinished<span class="count">'+prior().length+'</span>')+btn('paste','option',ico('paste')+'Paste from AI')+btn('export','option',ico('copy')+'Copy for AI')+btn('files','option',ico('folder')+'Calendar files')}</div>
- ${miniMonth()}<div class="foot">${btn('home','option',ico('prev')+'Back to Daily')}
+ <div class="group shortcuts">${btn('backlog','option',ico('undo')+'Review unfinished')+btn('paste','option',ico('paste')+'Paste from AI')+btn('export','option',ico('copy')+'Copy for AI')+btn('files','option',ico('folder')+'Calendar files')}</div>
+ ${miniMonth()}<div class="foot">${btn('note','option','Daily reflection')}
 ${ib('settings','gear','Settings')}</div></aside>`
 }
 const periodName=d=>view==='Year'?d.slice(0,4):view==='Day'?fmt(d,{weekday:'long',day:'numeric',month:'long'})+' <span>'+d.slice(0,4)+'</span>':mon(d)+' <span>'+d.slice(0,4)+'</span>';
@@ -1239,7 +1463,7 @@ function header(){
  let label=cv()?periodName(day):view;
  let desktop=btn('today','','Today');
  return `<header class="${cv()?'calendarTop':'basicTop'}">
- <div class="bar"><div class="flex toolLeft">${ib('home','prev','Back to Daily','','homeBack')}${ib('panel','panel','Show sidebar','','opener')+ib('add','plus',actual?'Log past activity':'Quick add')+ib('display','gear','View options')}</div>
+ <div class="bar"><div class="flex toolLeft">${ib('panel','panel','Show sidebar','','opener')+ib('add','plus',actual?'Log past activity':'Quick add')+ib('display','gear','View options')}</div>
  ${cv()?segment('view',['Day','Week','Month','Year'],view):'<h1>'+view+'</h1>'}
  <div class="right flex">${btn('search','searchBox',ico('search')+'<span>Search</span>')+ib('add','plus',actual?'Log past activity':'Add item','','phoneAdd')}</div></div>
  ${cv()?`<div class="tools between"><h1 id="periodTitle">${label}</h1>
@@ -1308,13 +1532,14 @@ function pickCell(d){if(!valid(d))return;if(density==='List'&&d!==day){day=mini=
 let lastDraw=0;
 function render(reset=false){
  lastDraw=Date.now();
+ if(host.visible())host.section(view==='Insights'?'insights':'calendar');
  ensureDates(view==='Day'?[day]:view==='Week'?visibleDays().filter(d=>d>=today):[today]);
  const old=$('hours')?.scrollTop,scroll=app.querySelector('main .scroll')?.scrollTop,m=$('months'),off=m?{d:m.firstElementChild.dataset.week,y:m.scrollTop}:null;
  document.documentElement.classList.toggle('dark',db.dark);
  app.style.setProperty('--hour',zoom+'px');
  app.className=[panel?'drawer':'',side?'':'noSide',active()?'hasTimer':'','page'+view].join(' ');
- if(view==='Now'){day=mini=today;actual=false}if(view==='Insights'||view==='Year')actual=false;
- app.innerHTML=sidebar()+'<div class="shade" data-cmd="panel"></div><main>'+header()+(view==='Week'||view==='Day'?timeline():view==='Month'?monthly():view==='Year'?yearly():view==='Insights'?insights():dayView())+timerBar()+sectionNav()+'</main>';
+ if(view==='Insights'||view==='Year')actual=false;
+ app.innerHTML=sidebar()+'<div class="shade" data-cmd="panel"></div><main>'+(view==='Insights'?'':header())+(view==='Week'||view==='Day'?timeline():view==='Month'?monthly():view==='Year'?yearly():insights())+timerBar()+(cv()?phoneTools():'')+'</main>';
  const hours=$('hours');
  if(hours){
  const times=visibleDays().flatMap(partsOn).filter(x=>x.at!=null).map(x=>x.at);
@@ -1346,8 +1571,8 @@ function go(d,v=view,reset=true){
  }
 }
 function navigate(n){
- if(view==='Insights'){anchor=add(anchor,n*span);chartDay=null;render();return}
- if(view==='Now')return go(add(today,n),'Day');
+ if(view==='Insights'){movePeriod(n);chartDay=null;render();return}
+
  if(view==='Week'&&weekStart){panDays(n*7);return}
  go(view==='Week'?add(day,n*7):view==='Month'?month(day,n):view==='Year'?month(day,12*n):add(day,n))
 }
@@ -1361,7 +1586,7 @@ function displayOptions(){
  <label>Hour height · <span id="zoomVal">${zoom}</span> px<input type="range" min="38" max="154" value="${zoom}" id="height"></label>
  <p>Month layout</p>${segment('density',['Compact','Stacked','Details','List'],density)}
  <div class="flex wrap">${btn('rewind','standard',ico('undo')+'Undo','','',undoStack.length?'':'disabled')+btn('redo','standard',ico('redo')+'Redo','','',redoStack.length?'':'disabled')}</div>
- <p class="fine">Drag on empty time to add an item. On touchscreens hold first, then drag. Swipe sideways to move through days or pinch the grid to change scale.</p>${btn('settings','option',ico('gear')+'Appearance and focus sounds')}`)
+ <p class="fine">Drag on empty time to add an item. On touchscreens hold first, then drag. Swipe sideways to move through days or pinch the grid to change scale.</p>${btn('settings','option',ico('gear')+'Daily settings')}`)
  $('height').oninput=e=>{setZoom(+e.target.value);$('zoomVal').textContent=zoom};
  $('height').onchange=()=>saveView()
 }
@@ -1412,7 +1637,7 @@ function phrase(text,d){
  found=true;return ''
  });
  if(!title.trim())return null;
- return found||flag||cat?{title:title.trim().replace(/\s+/g,' '),date,at,len,flag,cat:cat||'Study',repeat:rec?{...rec,interval:1,end:end||add(date,90)}:null}:null
+ return found||flag||cat?{title:title.trim().replace(/\s+/g,' '),date,at,len,flag,cat:cat||(groups.includes('Study')?'Study':groups[0]),repeat:rec?{...rec,interval:1,end:end||add(date,90)}:null}:null
 }
 const options=(list,v)=>list.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('');
 const field=(name,title,html)=>'<label class="field"><span>'+title+'</span>'+html+'</label>';
@@ -1429,7 +1654,7 @@ function edit(x,date=day,at=null,target=null,end=null,all=false,quick=false){
  ${segment('kind',['Task','Fixed event'],y.fixed?'Fixed event':'Task')}
  <input name="title" class="titleInput" maxlength="150" value="${esc(y.title)}" placeholder="${quick?'Gym tomorrow 5pm to 6:30pm':'Title'}" autocomplete="off" required autofocus aria-label="Title">
  ${quick?'<div id="understood" class="fine"></div>':''}
- <div class="field"><span>Calendar</span><select name="cat">${options(groups,y.cat)}</select></div>
+ <div class="field"><span>Calendar</span><select name="cat">${options([...new Set([...groups,y.cat])],y.cat)}</select></div>
  <label class="switch"><input type="checkbox" name="loose" ${y.at==null?'checked':''}><span id="looseLabel">${y.fixed?'All day':'Anytime'}</span></label>
  <div class="datePair"><span>Starts</span><input name="date" type="date" required value="${st}"><input type="time" name="at" value="${clock(startAt??540)}"></div>
  <div class="datePair" id="untilRow"><span>Ends</span><input type="date" name="endDate" value="${until}"><input name="to" type="time" value="${clock(finish%1440)}"></div>
@@ -1518,7 +1743,7 @@ function saveEditor(){
  commit(x?'task.updated':'task.created',()=>{
  const destination=objs[0].date;if(x){let z=objs.shift();revise(x,{...y,date:z.date,series:z.series})}
  data().items.push(...objs);filters.add(y.cat);actual=false;
- revealTime=y.at;if(view!=='Now'||y.date!==today){if(!cv()||view==='Year')view=calendarMode='Day';day=mini=destination;weekStart=null}
+ revealTime=y.at;{if(!cv()||view==='Year')view=calendarMode='Day';day=mini=destination;weekStart=null}
  },{id:x?.id||objs[0]?.id,msg:x?'Saved':objs.length>1?'Added '+objs.length+' occurrences':'Added to '+y.cat,reset:y.date!==day})
 }
 
@@ -1569,14 +1794,14 @@ document.addEventListener('click',e=>{
  case 'mode':actual=id==='Actual';render(true);return;
  case 'panel':if(small())panel=!panel;else side=!side;break;
  case 'home':panel=false;host.back();return;
- case 'settings':settings();return;
+ case 'settings':modal.close();host.openSettings();return;
  case 'theme':commit('theme.changed',()=>{db.dark=id==='Dark';settings()},{stay:true});return;
  case 'previewTone':unlock();chime();if(db.prefs.vibrate&&navigator.vibrate)navigator.vibrate(300);return;
  case 'period':case 'statsNav':navigate(n);return;
  case 'today':go(today);return;
  case 'mini':mini=month(mini,n);break;
  case 'day':go(id,'Day');return;
- case 'go':go(id,view==='Now'||view==='Insights'?'Day':view);return;
+ case 'go':go(id,view==='Insights'?'Day':view);return;
  case 'filter':if(filters.has(id))filters.delete(id);else filters.add(id);break;
  case 'filters':filters=new Set(filters.size===groups.length?[]:groups);break;
  case 'search':search();return;
@@ -1603,9 +1828,10 @@ document.addEventListener('click',e=>{
  case 'copy':copyText($('output').value);return;
  case 'note':note();return;
  case 'saveNote':commit('reflection.saved',()=>{data().notes[day]=$('reflection').value},{msg:'Reflection saved'});return;
- case 'span':span=parseInt(id);chartDay=null;break;
- case 'statsToday':anchor=today;chartDay=null;break;
- case 'metric':metric=id;break;
+ case 'periodRange':setPeriod(id);return;
+ case 'mapMode':mapMode=id;break;
+ case 'statsToday':anchor=today;if(period==='Custom')period='Week';chartDay=null;break;
+
  case 'scrub':selectChart(id);return;
  case 'start':startFocus(x);return;
  case 'live':case 'finishMenu':focusDialog();return;
@@ -1712,12 +1938,12 @@ function actualForm({event=null,session=null,task=null,d=day,at=null,to=null}={}
  end=Math.min(now,Math.floor(task.done/60000)*60000);start=end-Math.min(task.len,1440)*60000
  }
  if(session){start=session.start;end=session.end;task=find(session.task)}
- const c=session?.cat||task?.cat||'Study',isFocus=session?session.focus!==false:['Study','Work'].includes(c);
+ const c=session?.cat||task?.cat||(groups.includes('Study')?'Study':groups[0]),isFocus=session?session.focus!==false:['Study','Work'].includes(subjectInfo(c).parent);
  const possible=items().filter(x=>!x.fixed).sort(sort);
  show(event?'Set actual time':session?'Edit activity':'Log past activity',`<form id="logForm">
  ${event?'<p>'+esc(event.title)+' · '+esc(range(event))+' planned</p>':`<input class="titleInput" name="title" value="${esc(session?.title||task?.title||'')}" maxlength="150" placeholder="What did you do?" aria-label="Activity title" required autofocus>`}
  ${spanFields(start,end)}
- ${event?'':`<label class="field"><span>Calendar</span><select name="cat">${options(groups,c)}</select></label>
+ ${event?'':`<label class="field"><span>Calendar</span><select name="cat">${options([...new Set([...groups,c])],c)}</select></label>
  ${possible.length?'<label>Link to a task (optional)<select name="task"></select></label>':''}
  <label class="switch"><input type="checkbox" name="focus" ${isFocus?'checked':''}>Count as focus time</label>`}
  <p class="fine" id="logHelp">${event?'Confirms attendance without moving the planned event.':'Saved in Actual only. Linked tasks keep their completion status.'}</p>
@@ -1725,7 +1951,7 @@ function actualForm({event=null,session=null,task=null,d=day,at=null,to=null}={}
  <div class="actions">${session?btn('removeManual','text danger','Delete',session.id):''}<div class="fill"></div>${btn('close','standard','Cancel')}<button class="primary">${event?'Confirm time':session?'Save':'Log activity'}</button></div></form>`);
  const form=$('logForm'),v=form.elements;
  if(!event){
- v.cat.onchange=()=>{v.focus.checked=['Study','Work'].includes(v.cat.value)};
+ v.cat.onchange=()=>{v.focus.checked=['Study','Work'].includes(subjectInfo(v.cat.value).parent)};
  function setTaskOptions(){if(!v.task)return;let prior=v.task.value||task?.id;
  v.task.innerHTML='<option value="">Unplanned activity</option>'+possible.filter(y=>y.date===v.from.value||y.id===prior||y.done&&dateOf(y.done)===v.from.value).map(y=>'<option value="'+y.id+'" '+(prior===y.id?'selected':'')+'>'+esc(y.title)+' · '+range(y)+'</option>').join('')}
  setTaskOptions();v.from.addEventListener('change',setTaskOptions);
@@ -1793,9 +2019,7 @@ function handleActual(cmd,id,t){
 function extraAction(cmd,id,t,e){
  if(handleActual(cmd,id,t))return true;
  switch(cmd){
- case 'section':
- if(id==='Calendar')go(day,calendarMode);
- else go(id==='Now'?today:day,id);break;
+
  case 'display':displayOptions();break;
  case 'view':modal.close();go(day,id);break;
  case 'month':go(id,'Month');break;
@@ -1807,7 +2031,7 @@ function extraAction(cmd,id,t,e){
  case 'back':preview.fromFile?files():paste(preview.txt);break;
  case 'scope':doScope(id);break;
  case 'removeFile':asset=null;$('attachment').value='';fileUI();break;
- case 'newCat':newCalendar();break;
+ case 'newCat':host.openSettings();break;
  case 'add':edit(null,day,null,t,null,false,true);break;
  case 'rewind':case 'redo':modal.close();changeHistory(cmd==='redo'?'redo':'undo');break;
  case 'today':go(today);break;
@@ -1963,7 +2187,12 @@ function refreshActual(){
  else lastDraw=now
 }
 setInterval(refreshActual,1500);document.addEventListener('visibilitychange',refreshActual);
-window.calendarAPI={refresh,unlock,silence};render(true);host.ready(window.calendarAPI);setInterval(update,500);setInterval(reminders,5000);
+view=calendarMode=small()?data().firstView||'Day':'Week';
+window.calendarAPI={refresh,unlock,silence,alertOutside(){
+  if(!host.native()&&(matchMedia('(pointer:coarse)').matches||db.prefs.desktop)){
+    chime();if(db.prefs.vibrate&&navigator.vibrate)navigator.vibrate([500,200,500])
+  }
+}};render(true);host.ready(window.calendarAPI);setInterval(update,500);setInterval(reminders,5000);
 
 
 }</script></body></html>
