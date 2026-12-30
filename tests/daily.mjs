@@ -95,6 +95,49 @@ const goTab=async(page,tab)=>{
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+// Short Week blocks show complete lines at every zoom, including metadata and flags.
+for(const width of [390,1280,1646]){
+ const entry=(id,at,len,title,extra={})=>({id,date:today,at,len,cat:'Study',history:[],title,...extra});
+ const longTitle='Mathematics — Solve five calculus problems and correct mistakes';
+ const plan=[entry('short',0,15,longTitle),entry('flag',30,60,'Read the new chapter and complete the practice questions',{flag:true}),
+   entry('review',90,45,longTitle),entry('event',160,60,'Review meeting',{fixed:true,location:'First floor, west wing',attendance:{status:'attended',start:at(today,'02:40'),end:at(today,'03:40')}}),
+   entry('left',240,60,longTitle,{flag:true}),entry('right',255,45,longTitle)];
+ const {page,ctx}=await newPage(browser,{viewport:{width,height:960},cache:{['d-'+today]:{date:today,plan}},touch:width===390});
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ await goTab(page,'calendar');
+ const cal=page.frameLocator('#calendarFrame');
+ await cal.locator('.view [data-id=Week]').first().click();
+ await cal.locator('#hours').evaluate(h=>h.scrollTop=0);
+ const frame=page.frames().find(f=>f.url().endsWith('calendar.html'));
+ const errors=await frame.evaluate(()=>{
+   const errors=[],hours=document.getElementById('hours');
+   const setZoom=z=>{
+     const prior=document.querySelector('#hours .grid').offsetHeight/24;
+     hours.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,bubbles:true,cancelable:true,deltaY:(prior-z)/.28}))
+   };
+   for(const z of [38,48,55,64,68,70,72,80,95,112,154]){
+     setZoom(z);
+     const cards=document.querySelectorAll('.column.current .blockBody');
+     for(const card of cards){
+       const box=card.getBoundingClientRect();
+       for(const child of card.children){
+         const rect=child.getBoundingClientRect();
+         if(!rect.width||rect.left>=box.right)continue;
+         if(rect.top<box.top-.1||rect.bottom>box.bottom+.1)errors.push([z,card.dataset.id,child.tagName,rect.height,box.height]);
+       }
+     }
+   }
+   setZoom(70);hours.scrollTop=0;
+   return errors;
+ });
+ ok('Week labels fit whole lines at '+width+'px',errors.length===0,errors.slice(0,8));
+ const title=cal.locator('.column.current [data-drag="review"] .blockBody b');
+ if(width===1646)ok('Week fits full 45 minute example',await title.evaluate(t=>t.scrollHeight<=t.clientHeight+1));
+ ok('Time marker stays behind Week labels',await cal.locator('#needle').evaluate(n=>getComputedStyle(n,'::after').display==='none'&&Number(getComputedStyle(n).zIndex)<Number(getComputedStyle(n.parentNode.querySelector('.block')).zIndex)));
+ await cal.locator('.column.current [data-drag="short"] .blockBody').click({position:{x:7,y:8}});
+ ok('Short Week block retains full text in details', (await cal.locator('.itemSheet .identity').textContent()).includes(longTitle));
+ await ctx.close()
+}
 // Schedule and History run against a fake account with all requests intercepted.
 for(const width of [390,1280]){
  const d=addD(today,-1),doc='d-'+d;
