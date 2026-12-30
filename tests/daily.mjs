@@ -94,8 +94,105 @@ const goTab=async(page,tab)=>{
   }else await button.click();
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
-const browser=await chromium.launch();
-
+const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+// Schedule and History run against a fake account with all requests intercepted.
+for(const width of [390,1280]){
+ const d=addD(today,-1),doc='d-'+d;
+ const entry=(id,at,fixed=false,cat='Study')=>{
+   const base={date:d,title:id,at,len:60,fixed,cat,step:'',flag:false};
+   return {...base,id,history:[{...base,type:'created'}],done:null,removed:false}
+ };
+ const cache={[doc]:{date:d,w:75,food:[{f:'Bread',k:99}],journal:'Preserve',plan:[
+   entry('Study',600),entry('Seminar',760,true),entry('Lunch',900,true,'Personal'),entry('Other',1060),entry('Dinner',1160,true,'Personal')
+ ]},['d-'+today]:{date:today,plan:[]}};
+ const {page,ctx}=await newPage(browser,{viewport:{width,height:840},touch:width<500,cache});
+ const cal=page.frameLocator('#calendarFrame'),loc=s=>cal.locator(s),click=s=>loc(s).first().click();
+ const saved=async id=>(await readCache(page))[doc].plan.find(x=>x.id===id);
+ const frame=()=>page.frames().find(f=>f.url().endsWith('calendar.html'));
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ await goTab(page,'calendar');
+ const openDate=async()=>frame().evaluate(d=>window.calendarAPI.refresh({date:d}),d);
+ await openDate();
+ const editor=loc('#editor'),save=async()=>{await click('#editor .primary');await editor.waitFor({state:'hidden'})};
+ const block=id=>'.column [data-drag="'+id+'"] ';
+ ok('Attendance defaults by category',await loc(block('Seminar')+'.attendance').count()===1&&!await loc(block('Lunch')+'.attendance').count());
+ await click(block('Study')+'.blockBody');
+ await click('[data-part=when]');
+ await loc('[name=to]').fill('10:30');await loc('[name=at]').fill('11:00');
+ ok('Move keeps the adjusted duration',await loc('[name=to]').inputValue()==='11:30');
+ await save();
+ ok('Changed time preserves original',(await saved('Study')).at===660&&(await saved('Study')).history[0].at===600);
+ await click(block('Study')+'.blockBody');
+ await click('[data-part=title]');
+ await loc('#editor [name=title]').fill('Study maths');
+ await page.evaluate(doc=>{
+   const host=window.DailyCalendar,read=host.read,remote=read();
+   remote.items.find(x=>x.id==='Study').step='From tablet';
+   host.read=()=>structuredClone(remote);window.frames[0].calendarAPI.refresh();
+   host.read=read;
+ },doc);
+ ok('Background updates keep the draft open',await editor.isVisible()&&await loc('#editor [name=title]').inputValue()==='Study maths');
+ await save();
+ ok('Save merges only changed fields',(await saved('Study')).step==='From tablet'&&(await saved('Study')).title==='Study maths');
+ await click(block('Study')+'.blockBody');
+ await click('.itemBar [data-cmd=logTask]');await click('[data-cmd=usePlan]');
+ await loc('#logForm').waitFor({state:'hidden'});
+ const read=()=>page.evaluate(()=>window.DailyCalendar.read());
+ ok('Scheduled time logs once and leaves task status alone',(await read()).sessions.some(s=>s.task==='Study'&&s.ms===1800000)&&!(await saved('Study')).done);
+ await click('#toast [data-cmd=undo]');
+ await page.waitForFunction(()=>!window.DailyCalendar.read().sessions.length);
+ await click(block('Study')+'.blockBody');await click('.itemBar [data-cmd=logTask]');await click('[data-cmd=minutes][data-id="15"]');
+ await loc('#logForm').waitFor({state:'hidden'});
+ ok('Preset logs only chosen minutes',(await read()).sessions[0].ms===900000);
+ await click(block('Lunch')+'.blockBody');await click('[data-cmd=detailEdit]');
+ await click('#editor details summary');await loc('[name=tracking]').selectOption('yes');await save();
+ await click(block('Lunch')+'.attendance');
+ await page.waitForFunction(doc=>JSON.parse(localStorage.server)[doc].plan.find(x=>x.id==='Lunch').attendance,doc);
+ await click('[data-cmd=toggleActual]');
+ ok('History shows only known time',await loc('.column .block').count()===2&&!(await loc('#hours').innerText()).includes('Seminar'));
+ await click('[data-cmd=toggleActual]');
+ await click('[data-cmd=add]:visible');
+ ok('Plus creates an anytime task by default',await loc('[name=loose]').isChecked());
+ await loc('#editor [name=title]').fill('Read tomorrow 3pm for 45 minutes');
+ await click('#whenChip');await loc('[name=at]').fill('16:00');await loc('#editor [name=title]').fill('Read chapter 4');
+ ok('Explicit time beats text parsing',await loc('[name=at]').inputValue()==='16:00'&&await loc('[name=to]').inputValue()==='16:45');
+ await save();
+  const future=addD(today,1);
+ await frame().evaluate(d=>window.calendarAPI.refresh({date:d}),future);
+ const grid=loc('#hours .column').first();
+ await loc('#hours').evaluate(h=>h.scrollTop=h.querySelector('.grid').offsetHeight*8/24);
+ const bounds=await grid.boundingBox();
+ await page.mouse.click(bounds.x+25,bounds.y+bounds.height*10/24);
+ await loc('#editor [name=title]').fill('Time block');
+ ok('Grid has a compact composer and live preview',await loc('.inlineComposer .inlineRow').isVisible()&&(await loc('.draftPreview').innerText()).includes('Time block'));
+ await click('[data-cmd=expandDraft]');
+ ok('More options keeps the same draft',await loc('#editor [name=title]').inputValue()==='Time block');
+ await save();
+ ok('Timeline uses the tapped hour',(await read()).items.find(x=>x.title==='Time block').at===600);
+ await openDate();
+ await loc('#hours').evaluate(h=>h.scrollTop=h.querySelector('.grid').offsetHeight*7/24);
+ const prevBox=await grid.boundingBox();
+ await page.mouse.move(prevBox.x+25,prevBox.y+prevBox.height*8/24);await page.mouse.down();
+ await page.mouse.move(prevBox.x+25,prevBox.y+prevBox.height*9/24,{steps:5});await page.mouse.up();
+ await loc('#logForm [name=title]').fill('Walk');
+ await click('[data-cmd=planInstead]');
+ ok('Past selection can switch to Schedule',await loc('#editor [name=title]').inputValue()==='Walk'&&await loc('[name=at]').inputValue()==='08:00');
+ page.once('dialog',d=>d.accept());await click('.inlineRow [data-cmd=close]');await editor.waitFor({state:'hidden'});
+ await page.waitForTimeout(300);
+await openDate();await click(block('Other')+'.tick');await page.waitForFunction(d=>JSON.parse(localStorage.server)[d].plan.find(x=>x.id==='Other').done,doc);
+ await loc('dialog[open]').waitFor({state:'hidden'});
+ await goTab(page,'insights');await loc('#comparison').waitFor();
+ await click('#comparison [data-id="-1"]');
+ ok('Schedule and History show both time ranges',await loc('#comparison .outline').count()>=3&&await loc('#comparison .solid').count()===2);
+ await click('.stats [data-cmd=export]');await loc('#exportForm [name=from]').fill(d);await click('#exportForm .primary');
+ const report=JSON.parse((await loc('#output').inputValue()).split('\n')[1]);
+ const record=report.execution.find(r=>r.id==='Study');
+ ok('Export separates original and final delays',record.timing.reschedules===1&&record.timing.delayFromOriginalMinutes===75&&record.timing.delayFromFinalMinutes===15,record);
+ ok('Untracked event excluded and completion alone adds no time',report.stats.eventAttendance.unconfirmed===1&&report.stats.total.begun===1&&(await read()).sessions.length===1);
+ const result=(await readCache(page))[doc];
+ ok('Unrelated fields survive',result.journal==='Preserve'&&result.w===75&&result.food[0].k===99);
+ await ctx.close();
+}
 // Calendar moves use the real pointer handlers and a local, isolated account.
 {
  const id='d-'+today;
@@ -137,7 +234,7 @@ const browser=await chromium.launch();
  ok('Redo changes the same event', (await record()).at===625);
  label=await dragTo(671);await waitAt(630);
  ok('Quick drop uses the nearest available gap',label.includes('Hold to overlap')&&(await data()).plan[1].at===660,label);
- await page.waitForTimeout(300);label=await dragTo(675,820);await waitAt(675);
+ await page.waitForTimeout(300);label=await dragTo(675,820);await cal.locator('[data-cmd=keepOverlap]').click();await waitAt(675);
  ok('A deliberate hold allows overlap without merging',label.includes('Overlap')&&(await data()).plan.length===3&&await cal.locator('.block.narrow').count()===2,label);
  await page.reload();await start();await options('rewind');await waitAt(630);
  ok('Undo survives reload and keeps both records',(await data()).plan.length===3);
@@ -1118,7 +1215,7 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
 }
 /* Calendar V4 uses the same Daily account, schedule, focus and journal. */
 for(const width of [390,1440]){
-  const mobile=width<500,id='d-'+today,cache={cfg:{cats:'Study, Work, Personal',tt:'08:15 Read @study\n09:30 Gym ~'},[id]:{date:today,w:81,food:[{f:'Rice',g:50,k:170,p:3}],journal:'First',extra:42,ticks:['read']}};
+  const mobile=width<500,id='d-'+today,cache={cfg:{organizer:{personal:{tracking:true}},cats:'Study, Work, Personal',tt:'08:15 Read @study\n09:30 Gym ~'},[id]:{date:today,w:81,food:[{f:'Rice',g:50,k:170,p:3}],journal:'First',extra:42,ticks:['read']}};
   const {ctx,page}=await newPage(browser,{viewport:{width,height:880},touch:mobile,cache});
   const cal=page.frameLocator('#calendarFrame'),cmd=k=>'[data-cmd="'+k+'"]',click=sel=>cal.locator(sel).first().click();
   const back=()=>goTab(page,'today');

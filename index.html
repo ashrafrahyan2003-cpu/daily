@@ -1086,6 +1086,7 @@ const isPlanner=()=>S.tab==='calendar'||S.tab==='insights';
 let homeY=0,expandedPlan=false,earlierOpen=false;
 let captureLater=false,laterDraft='';
 function switchTab(tab,jump){
+  if(isPlanner()&&calendarClient?.canLeave?.()===false)return;
   if(tab!=='later')captureLater=false;
   if(S.tab==='later'&&$('#lt'))laterDraft=$('#lt').value;
   if(!tabs.includes(tab))return;
@@ -1142,7 +1143,7 @@ function currentDay(k,items,first,rows){
   let hero='';
   if(r||task){
     const row=items.find(y=>y.task===task?.id);
-    const controls=r?`<button class="btn pri" data-do="pause">${r.paused?'Resume':'Pause'}</button><button class="btn" data-do="finish">Finish</button>${linked&&!linked.fixed?'<button class="btn" id="finishDone">Finish & complete</button>':''}`:
+    const controls=r?`<button class="btn pri" data-do="pause">${r.paused?'Resume':'Pause'}</button><button class="btn" data-do="finish">Stop</button>${linked&&!linked.fixed?'<button class="btn" id="finishDone">Stop & mark done</button>':''}`:
       task.fixed?'<button class="btn pri" data-do="event" data-id="'+esc(task.id)+'">Event details</button>':
       `<button class="btn pri" data-start="${esc(slug(cat)||'personal')}" data-task="${esc(task.id)}" data-now="true">${playMark} Start focus</button>
        <button class="btn" data-tick="${esc(row?.id||task.id)}" data-task="${esc(task.id)}">${actionIcon('M4 12l5 5L20 6',17)} Done</button>`;
@@ -1659,7 +1660,7 @@ function vFocus(){
    <div class="ring" id="ring"><svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="${R}" fill="none" stroke="var(--s2)" stroke-width="14"/><circle id="arc" cx="150" cy="150" r="${R}" fill="none" stroke="${over?'var(--acc)':catOf(cat).c}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${Cc}" stroke-dashoffset="${Cc*(1-frac)}"/></svg>
     <div class="in"><div class="clock num" id="clock">${clk(el)}</div><div class="mut sm" id="clk2">${t?(t.paused?'Paused · ':'')+(over?'over target · ':'')+'target '+t.tgt+' min':'ready'}</div></div></div>
    <div>${t?`<p class="mut" style="margin:0 0 10px">${t.title?esc(t.title)+' · ':''}${esc(catOf(cat).n)}, started ${fmtT(t.first)}</p>
-     <div class="row"><button class="btn pri" id="tpause">${t.paused?'Resume':'Pause'}</button><button class="btn" id="tfin">Finish and save</button>${t.task&&linkedDay(t.task)?'<button class="btn" id="finishDone">Finish & complete</button>':''}<button class="btn ghost" id="tdisc">Discard</button></div>
+     <div class="row"><button class="btn pri" id="tpause">${t.paused?'Resume':'Pause'}</button><button class="btn" id="tfin">Stop</button>${t.task&&linkedDay(t.task)?'<button class="btn" id="finishDone">Stop & mark done</button>':''}<button class="btn ghost" id="tdisc">Discard</button></div>
      <div class="row" style="margin-top:10px"><button class="btn" data-adj="-5">−5 min</button><button class="btn" data-adj="5">+5 min</button></div>
      ${keys.length?`<label style="margin-top:14px">Category</label><div class="cats">${catBtns('data-tcat')}</div>`:''}`
     :`<label>What are you working on?</label><div class="cats">${catBtns('data-cat')}</div>
@@ -2604,14 +2605,14 @@ function timeline(date){
   if(!Array.isArray(D.plan))return parseTT(D.tt||cfg().tt).map((x,i)=>({...x,task:'tt-'+date+'-'+i+'-'+x.id}));
   return D.plan.filter(x=>!x.removed).sort((a,b)=>(a.at??1500)-(b.at??1500)).map(x=>({
     id:x.id,task:x.id,t:x.allDay?'All day':dayClock(x.at),h:x.at==null?Infinity:Math.floor(x.at/60),m:x.at%60,
-    lab:x.title,cat:x.fixed?null:slug(x.cat),free:x.fixed,step:x.step,len:x.len,flag:x.flag,attendance:x.attendance,calendarCat:x.cat,event:x.fixed&&(!x.legacy||x.attendance)
+    lab:x.title,cat:x.fixed?null:slug(x.cat),free:x.fixed,step:x.step,len:x.len,flag:x.flag,attendance:x.attendance,calendarCat:x.cat,event:x.fixed&&(!x.legacy||x.attendance)&&(x.attendance||tracksEvent(x))
   }));
 }
 function eventControl(date,x){
   if(!x.event)return '';
   const ended=x.attendance||date<dk(new Date())||(x.t.includes(':')&&atTime(date,x.t)+x.len*60000<=Date.now());
   if(!ended)return '';
-  const label=x.attendance?.status==='attended'?'Attended':x.attendance?'Missed':'Confirm';
+  const label=x.attendance?.status==='attended'?'Attended':x.attendance?'Missed':'Attended?';
   return '<button class="play" data-attend="'+esc(x.task)+'" aria-label="'+label+' · '+esc(x.lab)+'">'+label+'</button>';
 }
 function planDoc(date,plan){
@@ -2931,10 +2932,14 @@ function organizerRows(){
   for(const key of active)if(!labels.has(key))add(key);
   const options=[...labels].map(([key,name])=>{
     const pref=prefs[key]||{};
-    return {key,name:pref.label||name,parent:pref.parent||'',archived:pref.archived??!active.has(key)}
+    return {key,name:pref.label||name,parent:pref.parent||'',tracking:pref.tracking,archived:pref.archived??!active.has(key)}
   });
   for(const o of options)if(o.parent&&options.find(x=>x.key===o.parent)?.archived)o.hiddenByParent=true;
   return options;
+}
+function tracksEvent(x){
+  const key=slug(x.cat||''),prefs=cfg().organizer||{},own=prefs[key],parent=own?.parent||key;
+  return x.tracking??own?.tracking??prefs[parent]?.tracking??['study','work','health'].includes(parent)
 }
 function organizer(){
   const colours=subjectColours();
@@ -2962,6 +2967,9 @@ function groupManager(){
   return `<section class="card"><details id="org" ${S.orgOpen?'open':''}><summary>Categories & subjects</summary>
   <p class="mut sm">Tap a colour to edit it. Group subjects under a category. Restore older subjects to use them in Calendar. Your existing Focus shortcuts stay available until you archive them manually.</p>
   ${parents.map(x=>line(x)+opts.filter(o=>o.parent===x.key&&!o.archived).map(o=>'<div class="subject">'+line(o)+'</div>').join('')).join('')}
+  <details><summary>Event attendance</summary>
+  <p class="mut sm">Show a checkmark after tracked events. Nothing is marked automatically. Subjects inherit the parent setting unless changed. Recorded attendance is kept.</p>
+  ${opts.filter(o=>!o.archived&&!o.hiddenByParent).map(o=>`<label class="row"><span style="flex:1">${esc(o.name)}</span><select style="width:auto" data-tracking="${o.key}"><option value="">${o.parent?'Inherit':'Default'} · ${(o.parent?tracksEvent({cat:opts.find(p=>p.key===o.parent)?.name}):['study','work','health'].includes(o.key))?'On':'Off'}</option><option value="yes" ${o.tracking===true?'selected':''}>On</option><option value="no" ${o.tracking===false?'selected':''}>Off</option></select></label>`).join('')}</details>
   <form id="addSubject" class="row"><input name="name" aria-label="New subject or category" required maxlength="32" pattern="[a-zA-Z0-9 ]+" placeholder="Name"><select name="parent" aria-label="Parent"><option value="">New category</option>${parents.map(x=>`<option value="${x.key}">${esc(x.name)}</option>`).join('')}</select><button class="btn">Add</button></form>
   <details id="archived" ${S.archiveOpen?'open':''}><summary>Archived</summary>${opts.filter(o=>o.archived||o.hiddenByParent).map(o=>o.hiddenByParent?`<p>${esc(o.name)} · Restore its parent first</p>`:line(o)).join('')||'<p class="mut">No archived categories.</p>'}</details></details></section>`
 }
@@ -3045,6 +3053,8 @@ document.addEventListener('submit',e=>{
   storeCategory(key,{label,parent:v.parent.value,archived:false})
 });
 document.addEventListener('change',e=>{
+  const track=e.target.dataset.tracking;
+  if(track)storeCategory(track,{tracking:e.target.value===''?null:e.target.value==='yes'});
   const parent=e.target.dataset.parent;
   if(parent){
     const row=organizer().find(o=>o.key===parent);
