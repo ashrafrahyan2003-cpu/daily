@@ -96,6 +96,123 @@ const goTab=async(page,tab)=>{
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
 const browser=await chromium.launch();
 
+// Calendar moves use the real pointer handlers and a local, isolated account.
+{
+ const id='d-'+today;
+ const entry=(id,at,len)=>({id,date:today,title:'Test '+id,cat:'Study',at,len,history:[],fixed:true,removed:false});
+ const a=entry('a',600,30),b=entry('b',660,60),c=entry('c',770,25);
+ const cache={[id]:{date:today,plan:[a,b,c],w:71,journal:'unchanged',food:[{f:'Bread',k:99}]}};
+ const {ctx,page}=await newPage(browser,{cache,viewport:{width:390,height:844},touch:true});
+ const cal=page.frameLocator('#calendarFrame'),hours=cal.locator('#hours');
+ const start=async()=>{
+   await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+   await page.evaluate(()=>window.dailyWidgetOpen('calendar'));
+   await hours.evaluate(el=>el.scrollTop=el.querySelector('.grid').offsetHeight*9/24);
+ };
+ const data=async()=> (await readCache(page))[id],record=async()=> (await data()).plan.find(x=>x.id==='a');
+ const waitAt=async at=>page.waitForFunction(([id,at])=>JSON.parse(localStorage.server)[id].plan.find(x=>x.id==='a')?.at===at,[id,at]);
+ const node=cal.locator('.block[data-drag="a"]');
+ const point=async time=>{
+   const rect=await node.boundingBox(),grid=await cal.locator('.grid').boundingBox();
+   return {x:rect.x+20,y:rect.y+10,dest:grid.y+grid.height*time/1440+11}
+ };
+ const dragTo=async(time,hold=65)=>{
+   const {x,y,dest}=await point(time);
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,dest,{steps:5});
+   await page.waitForTimeout(hold);
+   const preview=await cal.locator('.ghost').textContent();
+   await page.mouse.up();return preview
+ };
+ await start();
+ let label=await dragTo(625);
+ await cal.locator('#toast [data-cmd=undo]').click();
+ await waitAt(600);
+ ok('Immediately undo a five-minute move',label.includes('10:25')&&(await record()).history.at(-1).type==='undo',label);
+ const options=async cmd=>{
+   await cal.locator('.phoneTools [data-cmd=display]').click();
+   await cal.locator('[data-cmd="'+cmd+'"]').click()
+ };
+ await page.waitForTimeout(275);
+ await options('redo');await waitAt(625);
+ ok('Redo changes the same event', (await record()).at===625);
+ label=await dragTo(671);await waitAt(630);
+ ok('Quick drop uses the nearest available gap',label.includes('Hold to overlap')&&(await data()).plan[1].at===660,label);
+ await page.waitForTimeout(300);label=await dragTo(675,820);await waitAt(675);
+ ok('A deliberate hold allows overlap without merging',label.includes('Overlap')&&(await data()).plan.length===3&&await cal.locator('.block.narrow').count()===2,label);
+ await page.reload();await start();await options('rewind');await waitAt(630);
+ ok('Undo survives reload and keeps both records',(await data()).plan.length===3);
+ await node.locator('.blockBody').click();
+ await cal.locator('.pastTimes summary').click();
+ await cal.locator('.pastTimes [data-cmd=restoreTime]').last().click();await waitAt(600);
+ const dayData=await data();
+ ok('Original timing restore preserves other day data',dayData.w===71&&dayData.journal==='unchanged'&&dayData.food[0].k===99&&dayData.plan[0].history.at(-1).type==='restored');
+ await page.evaluate(id=>{const s=JSON.parse(localStorage.server);s[id].plan[1].title='Synced title';s[id].plan[0].step='Synced note';localStorage.server=JSON.stringify(s)},id);
+ await page.reload();await start();await options('rewind');await waitAt(630);
+ ok('Undo leaves newer unrelated edits alone',(await data()).plan[1].title==='Synced title'&&(await record()).step==='Synced note');
+ await page.evaluate(id=>{const s=JSON.parse(localStorage.server);s[id].plan[0].at=590;localStorage.server=JSON.stringify(s)},id);
+ await page.reload();await start();await options('rewind');
+ await cal.locator('#toast').filter({hasText:'changed since'}).waitFor();
+ ok('Stale undo cannot overwrite a newer time',(await record()).at===590);
+ const touch=await ctx.newCDPSession(page);
+ const send=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y}]});
+ let pt=await point(625);
+ await send('touchStart',pt.x,pt.y);
+ await send('touchMove',pt.x,pt.y-55);await send('touchEnd');await page.waitForTimeout(320);
+ ok('A quick swipe scrolls without moving a card',(await record()).at===590&&!await cal.locator('.ghost').count());
+ await start();pt=await point(625);
+ await send('touchStart',pt.x,pt.y);await page.waitForTimeout(410);
+ await send('touchMove',pt.x,pt.dest);await page.waitForTimeout(90);
+ ok('Held touch shows a lifted card and drop guide',await cal.locator('.liftedBlock').count()===1&&await cal.locator('.dropSlot').count()===1);
+ await send('touchEnd');await waitAt(625);
+ ok('Touch release commits the preview once',(await record()).at===625);
+ await page.waitForTimeout(300);
+ const tip=await node.locator('.resize').boundingBox();
+ await page.mouse.move(tip.x+12,tip.y+tip.height/2);await page.mouse.down();await page.mouse.move(tip.x+12,tip.y+tip.height/2+13);
+ await page.mouse.up();await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].plan[0].len===35,id);
+ ok('A resize stops at the following event boundary',(await record()).at===625&&(await record()).len===35);
+ await cal.locator('#toast [data-cmd=undo]').click();await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].plan[0].len===30,id);
+ ok('Undo reverses only the resize',(await record()).at===625);
+ await page.waitForTimeout(300);
+ const hbox=await hours.boundingBox(),beforeScroll=await hours.evaluate(el=>el.scrollTop);
+ pt=await point(625);await page.mouse.move(pt.x,pt.y);await page.mouse.down();await page.mouse.move(pt.x,hbox.y+hbox.height-6);
+ await page.waitForTimeout(350);
+ ok('Holding near the bottom scrolls without further pointer movement',await hours.evaluate(el=>el.scrollTop)>beforeScroll+10);
+ await page.keyboard.press('Escape');await page.mouse.up();
+ ok('Cancelled drag leaves the original position intact',(await record()).at===625&&await cal.locator('.liftedBlock').count()===0);
+ await ctx.close()
+}
+{
+ const task={id:'limit',date:today,title:'Test calendar history',cat:'Study',at:845,len:30,history:[]};
+ const {page,ctx}=await newPage(browser,{cache:{['d-'+today]:{date:today,plan:[task]}},widgets:true,touch:true,viewport:{width:390,height:844}});
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ await page.evaluate(async()=>{
+   for(let i=0;i<52;i++){
+     window.dailyWidgetOpen('item','limit');
+     const frame=window.frames[0],change=new Promise(resolve=>frame.document.addEventListener('daily-change',()=>resolve(),{once:true}));
+     frame.document.querySelector('.itemSheet [data-cmd=done]').click();
+     await change
+   }
+   await navigator.locks.request('daily.calendar.account.1',()=>{})
+ });
+ const length=await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const open=indexedDB.open('daily-calendar-changes');
+   open.onsuccess=()=>{const db=open.result,r=db.transaction('changes').objectStore('changes').get('test');r.onsuccess=()=>{resolve(r.result?.undoStack.length);db.close()};r.onerror=reject};
+   open.onerror=reject
+ }));
+ ok('Device history stops at 50 while item history continues growing',length===50&&(await readCache(page))['d-'+today].plan[0].history.length>50,length);
+ const cal=page.frameLocator('#calendarFrame');
+ await page.evaluate(()=>window.dailyWidgetOpen('item','limit'));
+ await cal.locator('.itemSheet [data-cmd=start]').click();
+ await cal.locator('.timer [data-cmd=finishMenu]').click();
+ await cal.locator('#modal [data-cmd=finish]').click();
+ await cal.locator('.phoneTools [data-cmd=display]').click();
+ await cal.locator('[data-cmd=rewind]').click();
+ await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].plan[0].done,'d-'+today);
+ const state=await readCache(page);
+ ok('Finishing focus keeps Undo available and preserves the session',!state.timer&&Object.keys(state).filter(k=>k.startsWith('s-')).length===1);
+ await ctx.close()
+}
+
 // Widgets use the authenticated plan, including offline actions, without replacing day data.
 {
   const id='d-'+today,task={id:'w1',date:today,title:'Linear Algebra',cat:'Study',at:60,len:90,estimate:false,history:[]};

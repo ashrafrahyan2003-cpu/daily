@@ -2733,7 +2733,7 @@ function syncCalendar(){
   client.refresh(calendarJump);calendarJump=null;
 }
 window.DailyCalendar={
-  read:calendarState,write:applyCalendar,openColour,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
+  account:()=>S.uid,read:calendarState,write:applyCalendar,openColour,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
   dark:()=>document.documentElement.classList.contains('dark'),theme,visible:isPlanner,openSettings:()=>switchTab('settings'),section:tab=>{if(isPlanner()){S.tab=tab;renderNav()}},
   leaveWidget:()=>{if(NB()?.leaveWidget)NB().leaveWidget();else window.DailyCalendar.back()},
   native:()=>!!NB(),message:toast,status:()=>S.note,

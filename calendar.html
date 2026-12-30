@@ -124,7 +124,7 @@ header{padding:22px 28px 14px;flex:none}
 .floatActions .icon{width:23px;height:23px;color:var(--fg)}
 .floatActions svg{width:13px}
 .block:hover .floatActions,.block:focus-within .floatActions{visibility:visible}
-.resize{position:absolute;bottom:0;height:7px;left:0;right:0;cursor:ns-resize;touch-action:none}
+.resize{position:absolute;bottom:0;height:7px;left:0;right:0;cursor:ns-resize;touch-action:pan-y}
 .block:hover .resize:before{content:'';background:var(--c);position:absolute;height:3px;width:24px;bottom:2px;left:calc(50% - 12px);border-radius:3px}
 .complete .blockBody b,.complete .detail strong,.chip.complete{text-decoration:line-through;opacity:.72}
 [data-drag]{-webkit-touch-callout:none;user-select:none;touch-action:pan-y}
@@ -747,6 +747,20 @@ dialog.itemSheet{width:min(394px,94vw);padding:0;overflow:hidden;border-radius:2
  .phoneTools button[data-cmd=today]{color:var(--hot)}
  .phoneTools button:is([data-cmd=add],[data-cmd=log]){color:white;background:radial-gradient(circle,var(--red) 55%,transparent 57%)}
 }
+#toast:has([data-cmd=undo]){display:flex;align-items:center;padding:3px 4px 3px 14px;max-width:min(95vw,540px);font-size:14px}
+#toast[hidden]{display:none!important}
+#toast .text{min-height:44px;padding-inline:12px;flex-shrink:0;font-weight:650}
+.pastTimes{border-top:1px solid var(--line);font-size:14px;margin-top:8px}
+.pastTimes summary{padding:14px 0;color:var(--hot);cursor:pointer;font-weight:550}
+.pastTimes>div{display:flex;align-items:center;justify-content:space-between;padding:8px 0;gap:8px;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.pastTimes small{display:block;color:var(--soft);margin-bottom:4px}
+.pastTimes button{min-height:44px;font-size:14px;flex-shrink:0}
+.liftedBlock,.dropSlot{border-radius:8px;pointer-events:none;box-sizing:border-box}
+.liftedBlock{position:fixed;left:0;top:0;will-change:transform;z-index:9;background:color-mix(in srgb,var(--c) 30%,var(--bg));color:var(--fg);padding:4px 8px;overflow:hidden;font-size:13px;font-weight:600;line-height:16px;box-shadow:inset 3px 0 var(--c),0 7px 22px #0003;opacity:.92}
+.dropSlot{position:absolute;background:color-mix(in srgb,var(--c) 15%,transparent);border:1.5px dashed var(--c);z-index:3}
+.block.dragging{opacity:.22}
+.ghost{padding:7px 11px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;max-width:95vw}
+@media(prefers-reduced-motion:no-preference){.block.previewLane{transition:left .16s ease,width .16s ease}}
 </style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
@@ -774,6 +788,7 @@ const snapshot=x=>({...fields4(x),date:x.date,at:x.at,len:x.len,cat:x.cat,flag:x
 function historical(x){let v=snapshot(x);delete v.file;return v}
 function create(y,when=Date.now()){let x={...emptyTask(y.date),...y,id:uid(),done:null,removed:false,created:when};x.history=[{...historical(x),when,type:'created'}];return x}
 function revise(x,change,type='edited',when=Date.now()){
+ if(!x.history?.length)x.history=[{...historical(x),type:'original',when:null}];
  let old=x.date;if('done' in change)x.legacyDone=false; Object.assign(x,change);x.history.push({...historical(x),when,type:old!==x.date?'moved':type})
 }
 const host=parent.DailyCalendar;
@@ -788,10 +803,7 @@ function ensureDates(list){
    if(data().dates.includes(d)||data().items.some(x=>x.date===d))continue;
    const more=host.template(d);
    data().dates.push(d);data().items.push(...more);
-   // Reading a default schedule is virtual, including when undoing another edit.
-   for(const stack of [undoStack,redoStack])for(let i=0;i<stack.length;i++){
-     const snap=JSON.parse(stack[i]);if(!snap.items.some(x=>x.date===d)){snap.items.push(...more);stack[i]=JSON.stringify(snap)}
-   }
+
  }
 }
 function refresh(jump){
@@ -802,7 +814,7 @@ function refresh(jump){
  if(changed){
    if(reload){
      const hidden=groups.filter(c=>!filters.has(c));
-     if(small()&&next.firstView!==baseline.firstView){calendarMode=next.firstView;if(cv())view=calendarMode}db.mine=structuredClone(next);loadCalendars();hidden.forEach(c=>filters.delete(c));undoFn=null;
+     if(small()&&next.firstView!==baseline.firstView){calendarMode=next.firstView;if(cv())view=calendarMode}db.mine=structuredClone(next);loadCalendars();hidden.forEach(c=>filters.delete(c));
      if(modal.open&&!$('live')){modal.close();notify('Schedule updated in Daily. Reopen to edit.')}
    }else{
      data().run=structuredClone(next.run);data().notes=structuredClone(next.notes);
@@ -848,24 +860,36 @@ function refresh(jump){
  if(jump?.event&&find(jump.event))eventChoice(find(jump.event));
 }
 function commit(type,update,opts={}){
- const rev=db.rev;const run=()=>{
+ const rev=db.rev;const run=async()=>{
+ await historyReady;
+ if(host.account?.()!==journalOwner)return;
+ if(navigator.locks?.request&&(opts.direction||trackedChange(type)))await loadJournal();
  if(rev!==db.rev){notify('Daily changed. Please retry.');return}
- let event={id:uid(),type,time:Date.now(),subject:opts.id||null};
- const old=structuredClone(data()),prev=beforeChange(type);
+ const event={id:uid(),type,time:Date.now(),subject:opts.id||null};
+ const old=structuredClone(data());
  if(update()===false)return;
+ const action=makeChange(old,type);
  if(!host.write(old,data())){
    db.mine=old;refresh({});notify('Focus changed. Check the current timer.');return
  }
- afterChange(prev,type);db.rev++;baseline=host.read();
+ if(action){undoStack.push(action);if(undoStack.length>50)undoStack.shift();redoStack=[]}
+ if(opts.direction){
+   const [source,dest]=opts.direction==='undo'?[undoStack,redoStack]:[redoStack,undoStack];
+   dest.push(source.pop())
+ }
+ db.rev++;baseline=host.read();
+ // Match Daily's canonical timer representation before its next concurrency check.
+ data().run=structuredClone(baseline.run);
  if(type==='settings.changed')try{localStorage.setItem(storage+'.alerts',JSON.stringify(db.prefs))}catch{}
  if(type==='theme.changed')host.theme(db.dark);
  document.dispatchEvent(new CustomEvent('daily-change',{detail:event}));
  if(!opts.stay){detailRoute=null;modal.close()}render(opts.reset);
- if(opts.msg)notify(opts.msg,prev?()=>restoreItems('undo'):opts.undo)
+ if(opts.msg)notify(opts.msg,action?()=>changeHistory('undo',action.id):null);
+ opts.after?.();
+ if(action||opts.direction)try{await journalIO(true)}catch{historyStorageError()}
  };
  return navigator.locks?.request?navigator.locks.request(storage,run):run()
 }
-
 const open=x=>!x.fixed&&!x.done&&!x.removed, sort=(a,b)=>a.date.localeCompare(b.date)||(a.at??1500)-(b.at??1500), on=d=>items().filter(x=>x.date===d&&filters.has(x.cat)).sort(sort);
 const prior=()=>items().filter(x=>open(x)&&x.date<today).sort((a,b)=>sort(b,a));
 const intervals=s=>s.segments||[[s.start,s.end]], totalMs=r=>intervals(r).reduce((a,[s,e])=>a+Math.max(0,(e??Date.now())-s),0);
@@ -883,7 +907,7 @@ function actualOn(d){
 const shown=d=>actual?actualOn(d):on(d);
 
 let undoFn,timerToast;
-function notify(msg,undo){clearTimeout(timerToast);undoFn=undo;$('toast').hidden=false;$('toast').innerHTML=esc(msg)+(undo?btn('undo','text','Undo'):'');timerToast=setTimeout(()=>$('toast').hidden=true,undo?8000:3300)}
+function notify(msg,undo,action='Undo'){clearTimeout(timerToast);undoFn=undo;$('toast').hidden=false;$('toast').innerHTML=esc(msg)+(undo?btn('undo','text',action):'');timerToast=setTimeout(()=>$('toast').hidden=true,undo?8000:3300)}
 function show(title,html,wide=false){
  modal.classList.remove('expanded');
  modal.removeAttribute('style');modal.className=wide?'wide':'';modal.innerHTML=`<div class="between top"><h2 id="modalName">${esc(title)}</h2>${ib('close','x','Close')}</div>${html}`;
@@ -930,7 +954,7 @@ function block(x,lane=0,count=1){
  ${x.fixed?attendanceBadge(x,true):x.manual?'<i class="manualDot" title="Manually logged">'+ico('editLog')+'</i>':''}${view==='Day'&&!actual&&open(x)&&x.len>=45?btn('start','inlineFocus',ico('play')+(active()?.task===x.id?'Timer':'Focus'),x.id,'Focus · '+x.title):''}${!actual&&!x.fixed&&view!=='Day'?'<div class="floatActions">'+(open(x)?ib('start','play','Start '+x.title,x.id):'')+check(x)+'</div>':''}
  ${actual||x.split||x.untilDay>x.date?'':'<i class="resize" title="Drag to resize"></i>'}</div>`
 }
-function arrange(xs){
+function lanePositions(xs){
  // Reserve the rendered height of tiny blocks, including the gutter.
  // A pause inside a short timer session should not create two competing titles.
  // Only compact the display. Session segments, breaks and totals remain unchanged.
@@ -947,11 +971,14 @@ function arrange(xs){
  const bottom=x=>x.at+Math.max(x.len,27*60/zoom);
  let chunks=[],end=-1;
  for(const x of xs){if(x.at>=end)chunks.push([]);chunks.at(-1).push(x);end=Math.max(end,bottom(x))}
- return chunks.map(set=>{
+ return chunks.flatMap(set=>{
  let lanes=[];
  let slots=set.map(x=>{let i=lanes.findIndex(t=>t<=x.at);if(i<0)i=lanes.length;lanes[i]=bottom(x);return i});
- return set.map((x,i)=>block(x,slots[i],lanes.length)).join('')
- }).join('')
+ return set.map((item,i)=>({item,lane:slots[i],count:lanes.length}))
+ })
+}
+function arrange(xs){
+ return lanePositions(xs).map(({item,lane,count})=>block(item,lane,count)).join('')
 }
 function empty(){return '<div class="empty">'+(actual?'No activities recorded.':filters.size===0?'All calendars hidden.':btn('add','text',ico('plus')+' Add to this day'))+'</div>'}
 
@@ -1352,7 +1379,7 @@ function applyPlan(){
  commit('calendar.imported',()=>{
  for(let x of remove)revise(x,{removed:true},'deleted');
  data().items.push(...added);weekStart=null;revealTime=added[0]?.at;day=mini=(added[0]||remove[0]).date;actual=false;filters=new Set(Object.keys(C));if(['Insights','Year'].includes(view))view='Day'
- },{reset:true,msg:'Imported '+added.length+' items',undo:()=>{data().items=data().items.filter(x=>!added.includes(x));for(let x of remove){x.removed=false;x.history.pop()}}})
+ },{reset:true,msg:'Imported '+added.length+' items'})
 }
 
 // timer
@@ -1473,21 +1500,118 @@ function loadCalendars(){
  loadColours();
  const activeGroups=data().groups.filter(o=>!o.archived&&!o.hiddenByParent);
  groups.splice(0,groups.length,...activeGroups.map(o=>o.name));filters=new Set(Object.keys(C));
- undoStack=[];redoStack=[]
 }
+// Undo is local to this signed-in account. Keep deltas out of the sync queue
+// and out of localStorage (a single calendar attachment can fill its quota).
 loadCalendars();
-function beforeChange(type){
- if(/^(task\.|calendar\.imported|series\.|activity\.|attendance\.)/.test(type))return JSON.stringify({items:data().items,sessions:data().sessions})
+const journalOwner=host.account?.();
+let journalDb,historyWarning=false;
+function historyStorageError(){
+ if(!historyWarning){historyWarning=true;notify('Undo history is available only in this tab. Device storage is unavailable.')}
 }
-function afterChange(prev,type){
- if(prev){undoStack.push(prev);if(undoStack.length>18)undoStack.shift();redoStack=[]}
- if(type==='focus.finished'||type==='focus.started'){undoStack=[];redoStack=[]}
+function journalIO(save=false){
+ if(!journalDb||!journalOwner)return;
+ return new Promise((resolve,reject)=>{
+   const tx=journalDb.transaction('changes',save?'readwrite':'readonly'),store=tx.objectStore('changes');
+   const request=save?store.put({undoStack,redoStack},journalOwner):store.get(journalOwner);
+   tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error)
+ })
 }
-function restoreItems(direction){
- let [stack,other]=direction==='undo'?[undoStack,redoStack]:[redoStack,undoStack];if(!stack.length)return false;
- other.push(JSON.stringify({items:data().items,sessions:data().sessions}));Object.assign(data(),JSON.parse(stack.pop()));undoFn=null
+function updateHistoryButtons(){
+ for(const [cmd,list] of [['rewind',undoStack],['redo',redoStack]]){
+   const b=modal.querySelector('[data-cmd="'+cmd+'"]');if(b)b.disabled=!list.length
+ }
 }
-function changeHistory(direction){if((direction==='undo'?undoStack:redoStack).length)commit('calendar.'+direction,()=>restoreItems(direction),{msg:direction==='undo'?'Undone':'Redone'})}
+async function loadJournal(){
+ if(!journalOwner||historyWarning)return;
+ try{
+   if(!journalDb)journalDb=await new Promise((resolve,reject)=>{
+     const req=indexedDB.open('daily-calendar-changes',1);
+     req.onupgradeneeded=()=>req.result.createObjectStore('changes');
+     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject()
+   });
+   const saved=await journalIO();
+   if(saved&&Array.isArray(saved.undoStack)&&Array.isArray(saved.redoStack)){
+     undoStack=saved.undoStack.slice(-50);redoStack=saved.redoStack.slice(-50);updateHistoryButtons()
+   }
+ }catch{historyStorageError()}
+}
+const historyReady=loadJournal();
+const timingKeys=['date','at','len','allDay','untilDay'];
+function sameValue(a,b){
+ if(a===b||a==null&&b==null)return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+ return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>sameValue(a[k],b[k]))
+}
+const trackedChange=type=>/^(task\.|calendar\.imported|series\.|activity\.|attendance\.)/.test(type);
+function makeChange(old,type){
+ if(!trackedChange(type))return;
+ const changes=[];
+ for(const collection of ['items','sessions']){
+   const before=new Map(old[collection].map(x=>[x.id,x])),after=new Map(data()[collection].map(x=>[x.id,x]));
+   for(const id of new Set([...before.keys(),...after.keys()])){
+     const a=before.get(id),b=after.get(id);
+     if(!a||!b){changes.push({collection,id,before:a,after:b});continue}
+     const keys=[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>k!=='history'&&!sameValue(a[k],b[k]));
+     if(!keys.length)continue;
+     // Treat the time range as one unit. Never mix a new duration with an old start.
+     if(keys.some(k=>timingKeys.includes(k)))for(const k of timingKeys)if(!keys.includes(k))keys.push(k);
+     const pick=x=>Object.fromEntries(keys.map(k=>[k,x[k]]));
+     changes.push({collection,id,keys,before:pick(a),after:pick(b)})
+   }
+ }
+ if(changes.length)return structuredClone({id:uid(),changes})
+}
+function applyHistory(action,direction){
+ const backward=direction==='undo',jobs=[];
+ for(const {collection,id,keys,before,after} of action.changes){
+   const list=data()[collection],current=list.find(x=>x.id===id);
+   const from=backward?after:before,to=backward?before:after;
+   if(collection==='items'&&id===active()?.task){notify('Finish the running timer before changing this item.');return false}
+   const comparable=x=>x&&Object.fromEntries(Object.entries(x).filter(([k])=>k!=='history'));
+   const matches=keys?current&&keys.every(k=>sameValue(current[k],from[k])):sameValue(comparable(current),comparable(from));
+   if(!matches||current?.removed&&keys&&!keys.includes('removed')){
+     notify('This entry changed since then. No changes made.',()=>skipObsolete(action,direction),'Skip');return false
+   }
+   jobs.push(()=>{
+     if(!to)list.splice(list.indexOf(current),1);
+     else if(!current)list.push(structuredClone(to));
+     else{
+       for(const k of keys)if(to[k]===undefined)delete current[k];else current[k]=structuredClone(to[k]);
+       if(collection==='items')current.history.push({...historical(current),when:Date.now(),type:direction})
+     }
+   })
+ }
+ jobs.forEach(fn=>fn());
+ const only=action.changes.length===1&&action.changes[0];
+ if(only?.collection==='items'&&only.keys?.includes('at')&&cv()&&!actual){
+   const item=find(only.id);
+   if(item&&!item.removed){
+     if(!$('hours')||!visibleDays().includes(item.date)){day=mini=item.date;weekStart=null}
+     if($('hours'))revealTime=item.at
+   }
+ }
+}
+function skipObsolete(action,direction){
+ // Drop only the stale journal entry. Never skip directly to applying an older edit.
+ const run=async()=>{
+   await loadJournal();
+   const stack=direction==='undo'?undoStack:redoStack;
+   if(stack.at(-1)?.id!==action.id)return;
+   stack.pop();try{await journalIO(true)}catch{historyStorageError()}
+   notify('Skipped outdated change')
+ };
+ return navigator.locks?.request?navigator.locks.request(storage,run):run()
+}
+function changeHistory(direction,expected){
+ const back=direction==='undo';
+ expected??=(back?undoStack:redoStack).at(-1)?.id;
+ return commit('calendar.'+direction,()=>{
+   const action=(back?undoStack:redoStack).at(-1);
+   if(!action||expected&&action.id!==expected){notify('That change is no longer the latest edit.');return false}
+   return applyHistory(action,direction)
+ },{direction,msg:back?'Undone':'Redone'})
+}
 const lastDay=x=>x.untilDay||x.date, dateEnd=x=>x.at==null?lastDay(x):add(x.date,Math.floor((x.at+x.len-1)/1440));
 function occurs(y,d){return y.date<=d&&dateEnd(y)>=d}
 function partsOn(d){
@@ -1542,7 +1666,7 @@ function doScope(which){
  if(!jobs.length){alert('These occurrences are completed or running.');return}
  commit('series.changed',()=>{jobs.forEach(fn=>fn());if(y)filters.add(y.cat)},{id:x.id,msg:jobs.length+' occurrences updated'})
 }
-function move(x,date,at=x.at,len=x.len){
+function move(x,date,at=x.at,len=x.len,from=null){
  if(active()?.task===x.id||x.done)return notify('Reopen or finish the task before moving it.');
  if(!valid(date)||x.date===date&&at===x.at&&len===x.len)return;
  if(x.fixed&&at==null&&!x.allDay)return notify('Fixed events need a time.');
@@ -1550,7 +1674,11 @@ function move(x,date,at=x.at,len=x.len){
  if(at!=null)Object.assign(change,{allDay:false,untilDay:null});
  if(x.series)return scopePrompt(x,'move',change);
  const clash=items().some(y=>y!==x&&conflicts(change,y));
- commit('task.rescheduled',()=>revise(x,change,'rescheduled'),{id:x.id,msg:(len!==x.len?'Resized':'Moved to '+short(date))+(clash?' · Overlap':'')})
+ const moved=x.date!==date;
+ const time=y=>y.at==null?range(y):len!==x.len?range(y):clock(y.at);
+ const label=(moved?short(x.date)+' ':'')+time(x)+' → '+(moved?short(date)+' ':'')+time(change);
+ const title=x.title.length>24?x.title.slice(0,23)+'…':x.title;
+ commit('task.rescheduled',()=>revise(x,change,'rescheduled'),{id:x.id,msg:title+' · '+label+(clash?' · Overlap':''),after:()=>settleBlock(x.id,from)})
 }
 function conflicts(a,b){
  if(a.at==null||b.at==null)return false;
@@ -1723,6 +1851,7 @@ function monthScroll(){
 function pickCell(d){if(!valid(d))return;if(density==='List'&&d!==day){day=mini=d;render()}else go(d,'Day')}
 let lastDraw=0;
 function render(reset=false){
+ if(drag)clearDrag();
  lastDraw=Date.now();
  if(host.visible())host.section(view==='Insights'?'insights':'calendar');
  ensureDates(view==='Day'?[day]:view==='Week'?visibleDays().filter(d=>d>=today):[today]);
@@ -1792,7 +1921,7 @@ function displayOptions(){
  <label>Hour height · <span id="zoomVal">${zoom}</span> px<input type="range" min="38" max="154" value="${zoom}" id="height"></label>
  <p>Month layout</p>${segment('density',['Compact','Stacked','Details','List'],density)}
  <div class="flex wrap">${btn('rewind','standard',ico('undo')+'Undo','','',undoStack.length?'':'disabled')+btn('redo','standard',ico('redo')+'Redo','','',redoStack.length?'':'disabled')}</div>
- <p class="fine">Drag on empty time to add an item. On touchscreens hold first, then drag. Swipe sideways to move through days or pinch the grid to change scale.</p>${btn('settings','option',ico('gear')+'Daily settings')}`)
+ <p class="fine">Hold a block to move it. Pause over a busy time to allow an overlap. Tap a block for Change history. Undo keeps the last 50 calendar edits on this device.</p>${btn('settings','option',ico('gear')+'Daily settings')}`)
  $('height').oninput=e=>{setZoom(+e.target.value);$('zoomVal').textContent=zoom};
  $('height').onchange=()=>saveView()
 }
@@ -1972,7 +2101,7 @@ async function copyText(s){
 function toggleDone(x){
  if(active()?.task===x.id)return endFocus(true);
  const prev=x.done,t=Date.now();
- commit(prev?'task.reopened':'task.completed',()=>revise(x,{done:prev?null:t},prev?'reopened':'completed'),{id:x.id,msg:prev?'Task reopened':'Task completed',undo:()=>revise(x,{done:prev},'restored')})
+ commit(prev?'task.reopened':'task.completed',()=>revise(x,{done:prev?null:t},prev?'reopened':'completed'),{id:x.id,msg:prev?'Task reopened':'Task completed'})
 }
 function note(){
  show('Reflection · '+short(day),'<textarea rows="6" id="reflection" placeholder="What changed today?" autofocus>'+esc(data().notes[day])+'</textarea><div class="actions">'+btn('saveNote','primary','Save')+'</div>')
@@ -1986,8 +2115,9 @@ document.addEventListener('change',e=>{
 });
 let ignoreUntil=0,drag=null,swipe=null;
 document.addEventListener('click',e=>{
- if(Date.now()<ignoreUntil)return;
- const t=e.target.closest('[data-cmd]');if(!t){
+ const t=e.target.closest('[data-cmd]');
+ if(Date.now()<ignoreUntil&&!t?.closest('#toast'))return;
+ if(!t){
  const col=e.target.closest('.column'),cell=e.target.closest('.cell');
  if(col&&actual&&!e.target.closest('.block'))actualForm({d:col.dataset.drop,at:gridTime(col,e.clientY)});
  else if(col&&!actual)edit(null,col.dataset.drop,gridTime(col,e.clientY),e);
@@ -2000,7 +2130,6 @@ document.addEventListener('click',e=>{
  if(extraAction(cmd,id,t,e))return;
  switch(cmd){
  case 'close':calendarBack();return;
- case 'undo':if(undoFn){const fn=undoFn;undoFn=null;$('toast').hidden=true;commit('calendar.undo',fn)}return;
  case 'view':go(day,id);return;
  case 'mode':actual=id==='Actual';render(true);return;
  case 'panel':if(small())panel=!panel;else side=!side;break;
@@ -2021,6 +2150,7 @@ document.addEventListener('click',e=>{
  case 'kind':chooseKind(t);return;
  case 'details':itemDetails(x,t);return;
  case 'expandDetails':modal.classList.toggle('expanded');return;
+ case 'restoreTime':restoreTime(x,t);return;
  case 'detailEdit':edit(x,x.date,null,detailRoute?.target);return;
  case 'nextJump':revealTime=Number(t.dataset.minute);render();return;
  case 'edit':edit(x,day,null,t);return;
@@ -2028,7 +2158,7 @@ document.addEventListener('click',e=>{
  case 'flag':commit('task.flagged',()=>revise(x,{flag:!x.flag},'importance changed'),{id:x.id,msg:x.flag?'Importance removed':'Marked important'});return;
  case 'done':toggleDone(x);return;
  case 'delete':if(r?.task===id){focusDialog();return}if(x.series)return scopePrompt(x,'delete');
- commit('task.removed',()=>revise(x,{removed:true},'deleted'),{id,msg:'Removed from calendar',undo:()=>revise(x,{removed:false},'restored')});return;
+ commit('task.removed',()=>revise(x,{removed:true},'deleted'),{id,msg:'Removed from calendar'});return;
  case 'backlog':backlog();return;
  case 'tomorrow':case 'bring':modal.close();move(x,cmd==='bring'?today:add(today,1));return;
  case 'paste':paste();return;
@@ -2100,6 +2230,42 @@ function itemCaption(x){
 }
 // Reading an item does not materialise virtual timetable entries or write attendance.
 let detailRoute=null;
+function timingOf(x){
+ return {date:x.date,at:x.at??null,len:x.len,allDay:!!x.allDay,untilDay:x.untilDay||null}
+}
+function describeTiming(x){
+ const when=x.at==null?(x.allDay?'All day':'Anytime'):range(x);
+ return fmt(x.date,{day:'numeric',month:'short',year:'numeric'})+' · '+when+(x.untilDay&&x.untilDay!==x.date?' through '+short(x.untilDay):'')
+}
+function timeHistory(x){
+ const entries=[];
+ for(const [i,h] of [...x.history,x].entries()){
+   if(!valid(h.date)||h.len==null||h.len<1)continue;
+   if(!entries.length||!sameValue(timingOf(entries.at(-1).h),timingOf(h)))entries.push({h,i})
+ }
+ if(entries.length<2)return '';
+ return '<details class="pastTimes"><summary>Change history</summary>'+entries.reverse().map(({h,i},j)=>{
+   const label=!j?'Current':j===entries.length-1?'Original':h.type==='undo'?'Undone':h.type==='redo'?'Redone':h.type==='restored'?'Restored':'Previous';
+   const same=sameValue(timingOf(h),timingOf(x));
+   return '<div><span><small>'+label+'</small>'+esc(describeTiming(h))+'</span>'+
+     (!same&&active()?.task!==x.id?btn('restoreTime','text','Restore',x.id,'Restore '+describeTiming(h),'data-index="'+i+'"'):'')+'</div>'
+ }).join('')+'<p class="fine">Restoring changes only the scheduled time of this occurrence.</p></details>'
+}
+function restoreTime(x,t){
+ const h=x?.history[Number(t.dataset.index)];
+ if(!h||x.removed||active()?.task===x.id||!valid(h.date))return;
+ const slot=timingOf(h);
+ if(x.fixed&&slot.at==null&&!slot.allDay)return;
+ const clash=items().find(y=>y!==x&&conflicts({...x,...slot},y));
+ if(clash&&!t.dataset.checked){
+   t.dataset.checked='yes';t.textContent='Restore anyway';
+   t.parentElement.insertAdjacentHTML('afterend','<p class="fine">Overlaps '+esc(clash.title)+'. Both entries will remain.</p>');return
+ }
+ const from=describeTiming(x);
+ commit('task.restored',()=>{
+   revise(x,slot,'restored');day=mini=x.date;weekStart=null;revealTime=x.at;actual=false;filters.add(x.cat)
+ },{id:x.id,reset:true,msg:'Restored '+describeTiming(slot)+' · was '+from})
+}
 function itemDetails(x,target,source='calendar'){
  if(!x||x.removed)return;
  detailRoute={id:x.id,target,source};
@@ -2126,7 +2292,7 @@ function itemDetails(x,target,source='calendar'){
   field('Attachment',attachment)+(x.fixed?field('Attendance',attendance):field('Progress',[x.done?'Completed':'',progress].filter(Boolean).join(' · ')));
  const actions=x.fixed?(eventReady(x)?btn('attendance','standard','Update attendance',x.id):''):
   (open(x)?btn('start','primary',running?'View focus':ico('play')+'Start focus',x.id):'')+btn('done','standard',x.done?'Reopen':'Done',x.id);
- show(x.fixed?'Event details':'Task details','<div class="sheetBody">'+body+'</div>'+(actions?'<div class="itemBar">'+actions+'</div>':''));
+ show(x.fixed?'Event details':'Task details','<div class="sheetBody">'+body+timeHistory(x)+'</div>'+(actions?'<div class="itemBar">'+actions+'</div>':''));
  modal.className='itemSheet';
  modal.querySelector('.top h2').insertAdjacentHTML('afterend',btn('detailEdit','text','Edit',x.id));
  modal.insertAdjacentHTML('afterbegin',btn('expandDetails','sheetHandle','','','Expand or collapse details'));
@@ -2338,14 +2504,132 @@ function extraAction(cmd,id,t,e){
  case 'add':edit(null,day,null,t,null,false,true);break;
  case 'rewind':case 'redo':modal.close();changeHistory(cmd==='redo'?'redo':'undo');break;
  case 'today':go(today);break;
- case 'undo':if(undoFn){const fn=undoFn;undoFn=null;$('toast').hidden=true;commit('calendar.undo',fn)}break;
+ case 'undo':if(undoFn){const fn=undoFn;undoFn=null;$('toast').hidden=true;fn()}break;
  default:return false
  }
  return true
 }
-function gridTime(col,y){return clamp(Math.round((y-col.getBoundingClientRect().top)/zoom*4)*15,0,1425)}
+function gridTime(col,y){return clamp(magnet((y-col.getBoundingClientRect().top)*60/zoom),0,1435)}
+const snapFive=m=>Math.round(m/5)*5;
+function magnet(m,edges=[]){
+ const quarter=Math.round(m/15)*15;
+ const edge=edges.reduce((a,b)=>Math.abs(m-b)<Math.abs(m-a)?b:a,Infinity);
+ if(Math.abs(m-edge)<=4)return edge;
+ return Math.abs(m-quarter)<=3.5?quarter:snapFive(m)
+}
+// Work in minutes relative to the destination day. Include overnight entries,
+// hidden calendars and travel time when deciding whether a gap is large enough.
+function busyRanges(x,date){
+ const ranges=[];
+ for(const y of items()){
+   if(y.id===x.id||y.at==null)continue;
+   const start=diff(y.date,date)*1440+y.at;
+   if(start+y.len<=-(x.travel||0)||start-(y.travel||0)>=1440)continue;
+   ranges.push([start-(y.travel||0),start+y.len])
+ }
+ return ranges
+}
+function placeBlock(d,date,raw){
+ const x=d.x,len=x.len,travel=x.travel||0,resize=d.resize;
+ if(d.boundsDate!==date){
+   d.boundsDate=date;d.busy=busyRanges(x,date);
+   d.edges=d.busy.flatMap(([a,b])=>resize?[a]:[a-len,b+travel]);
+   d.holdPlace=null
+ }
+ const min=resize?Math.min(1440,x.at+Math.min(5,x.len)):0,max=resize?1440:1440-len;
+ const requested=clamp(magnet(raw,d.edges),min,max);
+ const available=n=>n>=min&&n<=max&&d.busy.every(([a,b])=>
+   (resize?n:n+len)<=a||(resize?x.at:n)-travel>=b);
+ let result=requested,overlap=false,waiting=false;
+ if(!available(requested)){
+   const now=performance.now();
+   if(!d.holdPlace||Math.abs(raw-d.holdPlace.raw)>4)d.holdPlace={raw,since:now};
+   overlap=now-d.holdPlace.since>=650;
+   if(!overlap){
+     waiting=true;
+     // All free runs start or end at a neighbour or at a day boundary.
+     result=[...d.edges,min,max].filter(available).sort((a,b)=>Math.abs(raw-a)-Math.abs(raw-b))[0]
+   }
+ }else d.holdPlace=null;
+ const value=result??requested;
+ return {date,at:resize?x.at:value,len:resize?value-x.at:len,overlap,waiting,blocked:result==null}
+}
+function unpreview(d){
+ d.guide?.remove();d.guide=null;
+ for(const [el,left,width] of d.neighbours||[]){el.style.left=left;el.style.width=width;el.classList.remove('previewLane')}
+ d.neighbours=null;d.previewKey=null
+}
+function drawSlot(d,col,p){
+ const signature=[p.date,p.at,p.len,p.overlap,p.blocked].join('/');
+ if(signature===d.previewKey)return;
+ unpreview(d);d.previewKey=signature;
+ if(p.blocked)return;
+ const guide=d.guide=document.createElement('div');
+ guide.className='dropSlot';guide.style.cssText=paint(d.x)+';top:'+(p.at*zoom/60+1)+'px;height:'+Math.max(24,p.len*zoom/60-3)+'px';
+ col.append(guide);
+ const blocks=new Map([...col.querySelectorAll('.block[data-drag]')].map(n=>[n.dataset.drag,n]));
+ const all=partsOn(p.date).filter(y=>y.at!=null&&y.id!==d.x.id);
+ all.push({...d.x,...p});d.neighbours=[];
+ for(const {item,lane,count} of lanePositions(all.sort(sort))){
+   const el=item.id===d.x.id?guide:blocks.get(item.id);if(!el)continue;
+   if(el!==guide){d.neighbours.push([el,el.style.left,el.style.width]);el.classList.add('previewLane')}
+   el.style.left='calc('+100*lane/count+'% + 3px)';el.style.width='calc('+100/count+'% - 6px)'
+ }
+}
+function liftCard(d){
+ $('toast').hidden=true;
+ const rect=d.node.getBoundingClientRect();
+ const card=d.card=document.createElement('div');
+ card.className='liftedBlock';card.textContent=d.x.title;
+ card.style.cssText=paint(d.x)+';width:'+rect.width+'px;height:'+rect.height+'px';
+ d.grabX=clamp(d.sx-rect.left,0,rect.width);d.width=rect.width;
+ document.body.append(card);
+}
+function followFinger(d){
+ if(d!==drag||!d.node.isConnected||!d.ghost)return;
+ const h=$('hours'),r=h.getBoundingClientRect(),{px,py}=d;
+ const now=performance.now(),dt=Math.min(34,now-(d.lastFrame||now));d.lastFrame=now;
+ const edge=clamp((py-r.bottom+54)/54,0,1)-clamp((r.top+54-py)/54,0,1);
+ if(edge&&py>=r.top-8&&py<=r.bottom+8){
+   d.scroll=(d.scroll??h.scrollTop)+Math.sign(edge)*edge*edge*dt*.48;
+   h.scrollTop=d.scroll;d.scroll=clamp(d.scroll,0,h.scrollHeight-h.clientHeight)
+ }else d.scroll=h.scrollTop;
+ const under=document.elementFromPoint(px,py)?.closest('[data-drop]');
+ d.target=d.resize?d.col:under;
+ const col=d.target?.classList.contains('column')?d.target:null;
+ const y=d.resize?d.col.getBoundingClientRect().top+d.x.at*zoom/60:py-d.offset;
+ const left=d.resize?d.node.getBoundingClientRect().left:clamp(px-d.grabX,2,innerWidth-d.width-2);
+ d.card.style.transform='translate3d('+left+'px,'+y+'px,0)';
+ let message='Release to cancel';
+ d.preview=null;
+ if(col&&d.x.len<=1440){
+   const raw=d.resize?d.x.at+d.x.len+(py-d.sy+h.scrollTop-d.initialScroll)*60/zoom:(y-col.getBoundingClientRect().top)*60/zoom;
+   const p=d.preview=placeBlock(d,col.dataset.drop,raw);
+   if(d.resize)d.card.style.height=Math.max(24,p.len*zoom/60-3)+'px';
+   drawSlot(d,col,p);
+   message=(p.blocked?'No gap':range(p))+(p.waiting?' · Hold to overlap':p.overlap?' · Overlap':'');
+ }else{
+   unpreview(d);d.holdPlace=null;
+   if(under&&!col){
+     const x=d.x,date=under.dataset.drop,at=under.closest('.any')&&!x.fixed?null:x.at;
+     d.preview={date,at,len:x.len};message=short(date)+' · '+range(d.preview)
+   }
+ }
+ if(d.ghost.textContent!==message)d.ghost.textContent=message;
+ d.ghost.style.left=clamp(px-90,6,innerWidth-d.ghost.offsetWidth-6)+'px';
+ d.ghost.style.top=clamp(Math.min(y-40,py-55),6,innerHeight-60)+'px';
+ d.frame=requestAnimationFrame(()=>followFinger(d))
+}
+function settleBlock(id,from){
+ if(!from||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const node=[...app.querySelectorAll('.block[data-drag]')].find(el=>el.dataset.drag===id);
+ if(!node)return;
+ const rect=node.getBoundingClientRect();
+ node.animate([{zIndex:5,transform:'translate('+(from.x-rect.x)+'px,'+(from.y-rect.y)+'px)',opacity:.9},{zIndex:5,transform:'none',opacity:1}],{duration:190,easing:'cubic-bezier(.2,.8,.2,1)'})
+}
 function clearDrag(){
  if(!drag)return;
+ cancelAnimationFrame(drag.frame);unpreview(drag);drag.card?.remove();
  clearTimeout(drag.hold);drag.node?.classList.remove('dragging');drag.ghost?.remove();drag.target?.classList.remove('dropTarget');drag.selection?.remove();drag=null
 }
 app.addEventListener('contextmenu',e=>{let el=e.target.closest('[data-drag]');if(el||e.target.closest('.column,.cell')){e.preventDefault();if(!drag&&el&&Date.now()>ignoreUntil)quick(find(el.dataset.drag))}});
@@ -2356,17 +2640,28 @@ app.addEventListener('pointerdown',e=>{
  if((!node&&!col&&!cell)||e.target.closest('.tick,.icon,.standard,.primary,.inlineFocus,.attendance'))return;
  let x=node&&find(node.dataset.drag);if(!x&&!col&&!cell)return;
  const resize=!!e.target.closest('.resize'),touch=e.pointerType==='touch';
- drag={node,x,sx:e.clientX,sy:e.clientY,col,cell,resize,touch,ready:!touch||resize,offset:node?.classList.contains('block')?e.clientY-node.getBoundingClientRect().top:0};
- if(touch&&!resize)drag.hold=setTimeout(()=>{if(!drag)return;drag.ready=true;node?.classList.add('dragging');if(navigator.vibrate)navigator.vibrate(15);drag.held=true;swipe=null},340)
+ if(drag)clearDrag();
+ drag={node,x,rev:db.rev,pointer:e.pointerId,initialScroll:$('hours')?.scrollTop||0,sx:e.clientX,sy:e.clientY,col,cell,resize,touch,ready:!touch,offset:node?.classList.contains('block')?e.clientY-node.getBoundingClientRect().top:0};
+ if(touch)drag.hold=setTimeout(()=>{if(!drag)return;drag.ready=true;node?.classList.add('dragging');if(navigator.vibrate)navigator.vibrate(15);drag.held=true;swipe=null},340)
 });
 function dragMove(e){
  if(e.target.closest?.('#chart')&&(e.buttons||e.pointerType==='mouse')){scrub(e);return}
- if(!drag)return;const d=drag;
+ if(!drag||drag.pointer!==e.pointerId)return;const d=drag;
  if(Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<6&&!d.ghost)return;
  if(!d.ready){clearDrag();return}
  clearTimeout(d.hold);
  if(!d.ghost){
+ if(d.x&&(d.x.done||active()?.task===d.x.id)){clearDrag();notify('Reopen or finish the task before moving it.');return}
+ if(d.x&&d.col){
+   if(d.x.len>1440||d.col.dataset.drop!==d.x.date){clearDrag();notify('Use Edit to move a multi-day entry.');return}
+   liftCard(d)
+ }
  d.ghost=document.createElement('div');d.ghost.className='ghost';document.body.appendChild(d.ghost);d.node?.classList.add('dragging')
+ }
+ if(d.card){
+   d.px=e.clientX;d.py=e.clientY;
+   if(!d.frame)followFinger(d);
+   return
  }
  d.ghost.style.left=clamp(e.clientX+10,4,innerWidth-205)+'px';d.ghost.style.top=clamp(e.clientY+12,4,innerHeight-65)+'px';
  const h=$('hours');if(h){let a=h.getBoundingClientRect();if(e.clientY>a.bottom-35)h.scrollTop+=12;if(e.clientY<a.top+24)h.scrollTop-=12}
@@ -2385,8 +2680,7 @@ function dragMove(e){
  }
  d.target?.classList.add('dropTarget');
  let {date,at,len}=d.x;
- if(d.resize)len=clamp(d.x.len+Math.round((e.clientY-d.sy)/zoom*4)*15,Math.min(15,1440-at),1440-at);
- else if(d.target){
+ if(d.target){
  date=d.target.dataset.drop;
  if(d.target.classList.contains('column')&&!d.x.allDay&&len<=1440)at=Math.min(1440-len,gridTime(d.target,e.clientY-d.offset));
  else if(d.target.closest('.any')&&!d.x.fixed)at=null
@@ -2396,19 +2690,26 @@ function dragMove(e){
 }
 document.addEventListener('pointermove',dragMove);
 document.addEventListener('pointerup',e=>{
- const d=drag;if(!d)return;
+ const d=drag;if(!d||e.pointerId!==d.pointer)return;
+ if(d.rev!==db.rev||d.node&&!d.node.isConnected){clearDrag();return}
  if(d.ghost||d.held){
  ignoreUntil=Date.now()+260;
  if(!d.x){
  if(d.col&&actual)actualForm({d:d.col.dataset.drop,at:d.preview?.at??gridTime(d.col,e.clientY),to:d.preview?.end});
  else if(d.col)edit(null,d.col.dataset.drop,d.preview?.at??gridTime(d.col,e.clientY),e,d.preview?.end);
  else if(d.cell){edit(null,d.preview?.date||d.cell.dataset.drop,null,e,null,true);$('editor').elements.endDate.value=d.preview?.end||d.cell.dataset.drop}
- }else if(d.ghost){if(d.target||d.resize)move(d.x,d.preview.date,d.preview.at,d.preview.len)}
+ }else if(d.ghost){
+   if(d.card){cancelAnimationFrame(d.frame);d.px=e.clientX;d.py=e.clientY;followFinger(d)}
+   if(d.preview?.blocked)notify('No free space. Nothing moved.');
+   else if(d.target&&d.preview)move(d.x,d.preview.date,d.preview.at,d.preview.len,d.card?.getBoundingClientRect())
+ }
  else quick(d.x)
  }
  clearDrag()
 });
 document.addEventListener('pointercancel',clearDrag);
+window.addEventListener('blur',clearDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearDrag()});
 let wheelTotal=0,wheelTimer,pinch=null;
 function slide(offset,done=false){
  const w=app.querySelector('.week'),grid=w?.querySelector('.grid'),one=w?.querySelector('.column');
@@ -2476,6 +2777,7 @@ modal.addEventListener('close',()=>{if(alarmFor&&active()){silence();quietUntil=
 
 document.addEventListener('keydown',e=>{
  if(modal.open)return;
+ if(e.target.closest?.('input,textarea,[contenteditable=true]'))return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();changeHistory(e.shiftKey?'redo':'undo');return}
  if(e.key==='Escape'){panel=false;clearDrag();render()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight')navigate(e.key==='ArrowLeft'?-1:1)
  else if(e.key==='+'||e.key==='=')setZoom(zoom+10);else if(e.key==='-')setZoom(zoom-10)
