@@ -1122,11 +1122,12 @@ function nextTitle(k){
 const actionIcon=(d,size=20)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
 const playMark='<svg width="14" height="14" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1Q2 0 3 .6L11 5.4Q12 6 11 6.6L3 11.4Q2 12 2 11Z"/></svg>';
 const dayActions=()=>`<div class="planTools"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><button class="btn" data-do="plan">＋ Add task</button><button class="btn ghost" data-do="templates">Templates</button><button class="btn ghost" data-do="log">Log past activity</button></div>`;
+const setAside=x=>!x.done&&x.at==null&&['later','skipped'].includes(x.recovery?.state);
 function currentDay(k,items,first,rows){
   const td=dk(new Date()),isToday=k===td,r=isToday?T():null;
   const now=new Date(),minute=now.getHours()*60+now.getMinutes();
   const schedule=dayPlan(k).filter(x=>!x.removed).sort((a,b)=>(a.at??1500)-(b.at??1500));
-  const open=schedule.filter(x=>!x.fixed&&!x.done);
+  const open=schedule.filter(x=>!x.fixed&&!x.done&&!setAside(x));
   const missed=isToday?open.filter(x=>x.at!=null&&x.at+x.len<=minute&&x.id!==r?.task):[];
   const eligible=open.filter(x=>!missed.includes(x));
   const active=eligible.find(x=>x.at!=null&&x.at<=minute);
@@ -1139,6 +1140,12 @@ function currentDay(k,items,first,rows){
   const cat=r?categoryName(r.cat):task?.cat||'Personal',tint=categoryHue(cat);
   const range=task?time(task)+(task.at!=null&&!task.legacy?' – '+fmtT(atTime(k,dayClock(task.at+task.len))):''):'';
   const step=task?.step||(!r&&task===open[0]?first:'');
+  const resume=task?.recovery?.state==='planned'&&!r;
+  const recorded=resume?Math.floor(Object.entries(S.docs).reduce((sum,[id,doc])=>{
+    if(doc?.task!==task.id)return sum;
+    const ms=id.startsWith('s-')?sessionView(id).activeMs:id.startsWith('activity-')?doc.ms:0;
+    return sum+(Number.isFinite(ms)&&ms>0?ms:0)
+  },0)/60000):0;
   const label=r?(r.paused?'Paused':'Focusing'):task?.at>minute?'Up next':'Now';
   let hero='';
   if(r||task){
@@ -1150,7 +1157,7 @@ function currentDay(k,items,first,rows){
     hero=`<section class="nextTask" style="--category:${tint}">
     <div class="rowLabel"><span>${label} · ${esc(cat)}</span><button aria-label="${r?'Open focus session':'Edit task'}" data-do="${r?'focus':'edit'}" data-id="${esc(task?.id)}">•••</button></div>
     <h2>${task?'<button class="readTitle" data-do="details" data-id="'+esc(task.id)+'">'+esc(r?.title||task.title)+'</button>':esc(r?.title||cat)}</h2>
-    <div class="when">${r?'<span class="liveClock num">'+clk(elapsed(r))+'</span> · '+r.tgt+' min target':range}</div>
+    <div class="when">${r?'<span class="liveClock num">'+clk(elapsed(r))+'</span> · '+r.tgt+' min target':range+(resume?(task.recovery.reason==='step'?' · Short step':'')+(recorded?' · Resume after '+recorded+'m':''):'')}</div>
     ${step?'<p>'+esc(step)+'</p>':''}<div class="row">${controls}</div></section>`;
   }else{
     hero=`<section class="openHour"><h2>${future.length&&future[0].at<minute+60?'Free until '+time(future[0]):'Your next hour is open.'}</h2>
@@ -1162,7 +1169,8 @@ function currentDay(k,items,first,rows){
   const header=`<div class="top homeTop"><h1>${isToday?'<span class="onlyReader">Today </span>'+esc(nextTitle(k)):esc(dayHead(k))}</h1>
    <div class="daynav"><button data-day="-1" aria-label="Previous day">‹</button>${isToday?'':'<button data-day="0">Today</button>'}<button data-day="1" aria-label="Next day">›</button></div></div>`;
   return `<div class="today-plan${isToday?' front':''}">${header}${isToday?hero+earlier+upcoming:''}
-   <div class="planLinks"><button id="openSchedule">${isToday?'View today’s plan':'Open in Calendar'} ›</button>
+   <div class="planLinks"><button id="openSchedule">${isToday?'View plan':'Open in Calendar'} ›</button>
+   ${isToday?'<button data-do="recover">Replan today</button>':''}
    ${isToday&&!r&&task?'<button data-do="quick">'+playMark+' Quick focus</button>':''}</div>
    <details id="fullPlan" ${expandedPlan||!isToday?'open':''}><summary>${isToday?'All tasks & tools':'Day plan & tools'}</summary>
     ${dayActions()}${rows?`<ul class="tt${cfg().time==='12'?' clock12':''}">${rows}</ul>`:'<button class="btn" id="ttgo">Add your first block</button>'}
@@ -1460,7 +1468,7 @@ function focusTarget(entry,fallback){
 function widgetPayload(){
   const td=dk(new Date()),days={};
   for(const d of [td,addD(td,1)]){
-    days[d]=dayPlan(d).filter(x=>!x.removed&&x.attendance?.status!=='missed'&&!(x.legacy&&x.fixed))
+    days[d]=dayPlan(d).filter(x=>!setAside(x)&&!x.removed&&x.attendance?.status!=='missed'&&!(x.legacy&&x.fixed))
       .sort((a,b)=>(a.at??1500)-(b.at??1500))
       .map(x=>({id:x.id,title:String(x.title||''),cat:String(x.cat||''),color:x.cat?categoryHue(x.cat):'#8e8e93',
         at:x.at??null,len:x.len||0,done:!!x.done,fixed:!!x.fixed,allDay:!!x.allDay,
@@ -2604,7 +2612,7 @@ function timeline(date){
   const D=day(date);
   if(!Array.isArray(D.plan))return parseTT(D.tt||cfg().tt).map((x,i)=>({...x,task:'tt-'+date+'-'+i+'-'+x.id}));
   return D.plan.filter(x=>!x.removed).sort((a,b)=>(a.at??1500)-(b.at??1500)).map(x=>({
-    id:x.id,task:x.id,t:x.allDay?'All day':dayClock(x.at),h:x.at==null?Infinity:Math.floor(x.at/60),m:x.at%60,
+    id:x.id,task:x.id,t:setAside(x)?(x.recovery.state==='skipped'?'Skipped':'Set aside'):x.allDay?'All day':dayClock(x.at),h:x.at==null?Infinity:Math.floor(x.at/60),m:x.at%60,
     lab:x.title,cat:x.fixed?null:slug(x.cat),free:x.fixed,step:x.step,len:x.len,flag:x.flag,attendance:x.attendance,calendarCat:x.cat,event:x.fixed&&(!x.legacy||x.attendance)&&(x.attendance||tracksEvent(x))
   }));
 }
@@ -2678,7 +2686,7 @@ function groupDates(items){
   for(const x of items){if(!map.has(x.date))map.set(x.date,[]);map.get(x.date).push(x)}
   return map;
 }
-function applyCalendar(prev,next){
+function applyCalendar(prev,next,guardDate){
   if(!ready||!S.uid)return false;
   const changes={},before=groupDates(prev.items),after=groupDates(next.items);
   // A move into an untouched day keeps its recurring blocks just like Today.
@@ -2710,6 +2718,18 @@ function applyCalendar(prev,next){
     if(!same(prev.run,asRun(T())))return false;
     changes.timer=fromRun(next.run);
     beeped=false;
+  }
+  // A replan and its inverse each stage exactly one complete day before
+  // touching the in-memory state. The sync queue survives a reload offline.
+  if(guardDate){
+    const id='d-'+guardDate;
+    if(T()||Object.keys(changes).length!==1||!changes[id])return false;
+    try{
+      const cached=JSON.parse(localStorage.getItem(CK())||'{}');
+      if(!same(cached[id],S.docs[id])||!same(cached.timer,S.docs.timer)||
+         !same(JSON.parse(localStorage.getItem(QK())||'{}'),Q))return false;
+      localStorage.setItem(QK(),JSON.stringify({...Q,...changes}));
+    }catch{return false}
   }
   calendarWrite=true;
   try{if(Object.keys(changes).length)saveMany(structuredClone(changes))}
@@ -3080,6 +3100,7 @@ function handleExtra(t,d){
     if(T())switchTab('focus');else{const keys=Object.keys(cats());startTimer(keys.includes(cfg().lastCat)?cfg().lastCat:keys[0]||'study',null,S.tab==='today')}
   }
   else if(act==='details'||act==='event')showCalendar({date:S.day,action:'details',source:'today',id:d.id});
+  else if(act==='recover')showCalendar({date:dk(new Date()),action:act,source:'today'});
   else if(act==='templates')templates();
   else if(act==='close'){$('#layer').innerHTML='';render()}
   else showCalendar({date:act==='analysis'?undefined:S.day,action:act,id:d.id});

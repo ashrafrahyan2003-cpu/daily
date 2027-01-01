@@ -64,6 +64,7 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
   page.on('pageerror',e=>{fail++;console.log('PAGEERROR',e.message)});
   await page.route('**/*',r=>{
     if(r.request().url()===BASE)return r.fulfill({contentType:'text/html',body:fs.readFileSync(html)});
+    if(r.request().url()===BASE+'recovery.js')return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(new URL('recovery.js',html))});
     if(r.request().url()===BASE+'calendar.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(new URL('calendar.html',html))});
     if(r.request().url()===BASE+'supabase.js')return r.fulfill({contentType:'application/javascript',body:STUB});
     return r.abort();
@@ -94,7 +95,129 @@ const goTab=async(page,tab)=>{
   }else await button.click();
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
+async function recoveryChecks(browser){
+ const id='d-'+today,tomorrow=addD(today,1);
+ const task=(id,title,at,len,extra={})=>{
+   const base={date:today,title,cat:'Study',at,len,step:'Open the lecture',fixed:false,flag:false,...extra};
+   return {...base,id,history:[{...base,type:'created',when:atTime}]}
+ };
+ const atTime=at(today,'00:00');
+ const plan=[
+   ...Array.from({length:4},(_,i)=>task('h'+i,'Harvard CS50 AI · '+i,15+i*90,45,{series:'cs50',flag:true})),
+   task('py','Python',420,30,{rules:{mode:'optional'}}),
+   task('break','Lunch',650,40,{fixed:true,cat:'Personal'}),
+   task('am','Breakfast',0,10,{done:atTime+60000})
+ ];
+ const cache={
+   [id]:{plan,journal:'Notes',weight:80,food:[{name:'Rice'}],ticks:['am']},
+   ['d-'+tomorrow]:{plan:[task('h5','Harvard tomorrow',630,45,{date:tomorrow,series:'cs50'})]},
+   's-1':{date:today,start:atTime,end:atTime+600000,activeMs:600000,mins:10,task:'h0',cat:'study',title:plan[0].title}
+ };
+ const {ctx,page}=await newPage(browser,{cache,widgets:true,touch:true,viewport:{width:375,height:790}});
+ await page.clock.setFixedTime(new Date(at(today,'10:00')));
+ await page.reload();
+ const open=()=>page.click('[data-do="recover"]'),f=page.frameLocator('#calendarFrame');
+ await open();
+ await f.locator('#rcApply').waitFor();
+ if(process.env.RECOVERY_SHOT){await f.locator('#modal').evaluate(m=>Promise.all(m.getAnimations().map(a=>a.finished)));await page.screenshot({path:process.env.RECOVERY_SHOT})}
+ ok('Phone preview shows the next step, 35 remaining and lunch',/Resume Harvard/.test(await f.locator('.rcNext').innerText())&&/35m/.test(await f.locator('.rcNext').innerText())&&await f.locator('.rcFixed').count()===1);
+ await f.locator('[data-limit="10"]').click();
+ ok('Ten minute option offers one small step',await f.locator('.rcLine:not(.rcFixed):visible').count()===1&&/10m/.test(await f.locator('.rcNext').innerText()));
+ await f.locator('.rcActions [data-cmd=close]').click();
+ ok('Cancel is read-only',JSON.stringify((await readCache(page))[id])===JSON.stringify(cache[id]));
+ await open();
+ await f.locator('#rcApply').click();
+ await page.locator('.nextTask').waitFor();
+ const saved=await readCache(page),rows=saved[id].plan;
+ ok('Single replan resumes, protects meal and sets extras aside',rows[0].at===600&&rows[0].len===35&&rows[1].at===690&&rows[4].at===null&&rows.length===plan.length,rows[0]);
+ ok('Today clearly shows the resumed task',/Resume after 10m/.test(await page.locator('.nextTask').innerText()));
+ ok('Set aside work omitted from widget feed',await page.evaluate(d=>!window.payload.days[d].some(x=>x.id==='py'),today));
+ ok('Saved work, completion, meal, journal, food and next occurrence untouched',
+   JSON.stringify({...saved[id],plan:rows.slice(5)})===JSON.stringify({...cache[id],plan:plan.slice(5)})&&
+   ['s-1','d-'+tomorrow].every(k=>JSON.stringify(saved[k])===JSON.stringify(cache[k])));
+ await page.reload();await open();
+ ok('Repeat after reload is a no-op',await f.locator('#rcApply').isDisabled());
+ await f.locator('#rcUndo').click();
+ await page.waitForFunction(k=>JSON.parse(localStorage.server)[k].plan[0].at===15,id);
+ const undone=(await readCache(page))[id].plan;
+ ok('One undo restores all five tasks with history',undone.every((x,i)=>x.id===plan[i].id&&x.at===plan[i].at&&x.len===plan[i].len&&!x.recovery)&&undone[0].history.at(-1).type==='undo');
+ await goTab(page,'today');await open();
+ await f.locator('.rcHours summary').click();await f.locator('#rcCause').selectOption('energy');
+ await f.locator('#rcApply').click();
+ await page.click('.nextTask [data-start]');
+ await page.waitForSelector('.nextTask .liveClock');
+ const focus=(await readCache(page));
+ ok('Start focus uses the resumed target and keeps its reason',focus.timer.task==='h0'&&focus.timer.tgt===35&&focus[id].plan[0].recovery.cause==='energy');
+ await open();
+ ok('Running timer blocks replan',await f.locator('#rcApply').isHidden()&&/still open/.test(await f.locator('.rcNext').textContent()));
+ await f.locator('.rcActions [data-cmd=close]').click();
+ await page.click('.nextTask [data-do=pause]');await open();
+ ok('Paused session remains intact',await f.locator('#rcApply').isHidden()&&(await readCache(page)).timer.paused);
+ await ctx.close();
+}
+async function recoverySafety(browser){
+ const id='d-'+today,doc={plan:[],journal:'Important'},cache={[id]:doc};
+ const {page,ctx}=await newPage(browser,{cache,viewport:{width:1250,height:840}});
+ const f=page.frameLocator('#calendarFrame'),loc=s=>f.locator(s),click=s=>loc(s).first().click();
+ await page.clock.setFixedTime(new Date(at(today,'09:00')));await page.reload();
+ const paste=async()=>{
+   await expandDay(page);await page.click('#aiin');
+   await page.fill('#ait','DAILY-CALENDAR\nmode: merge\ndate: '+today+'\n07:00-07:30 | TASK | Project | @work !important\n11:00-11:30 | TASK | Walk | @personal !keep\nANYTIME | TASK | Reading | @study !optional !20m\nANYTIME | TASK | Reply | @work\nEND-CALENDAR');
+   await page.click('#aiapply');await click('[data-cmd=preview]');
+ };
+ await paste();await click('[data-cmd=apply]');
+ const rows=async()=>(await readCache(page))[id].plan;
+ await page.waitForFunction(k=>JSON.parse(localStorage.server)[k].plan.length===4,id);
+ const initial=await rows();
+ ok('Import preserves optional, protected, and explicit Anytime duration',initial[1].rules.mode==='keep'&&initial[2].rules.mode==='optional'&&initial[2].estimate&&initial[2].len===20);
+ await goTab(page,'today');await page.click('.nextTask [data-do=edit]');
+ await click('#editor details.fullEdit>summary');await click('#replanRules summary');
+ await loc('[name=notBefore]').fill('10:05');await loc('[name=finishBy]').fill('10:55');
+ await loc('[name=predecessor]').selectOption(initial[0].id);
+ await click('#editor .primary');
+ await loc('#editor').waitFor({state:'hidden'});
+ const dep=(await rows()).find(x=>x.rules?.after);
+ ok('Task editor persists local windows and a prerequisite',dep?.rules.from===605&&dep?.rules.by===655&&dep?.rules.after===initial[0].id);
+ await goTab(page,'today');
+ const open=async()=>{await page.click('[data-do=recover]');await loc('#rcApply').waitFor()};
+ await open();
+ ok('Replan explains dependency and missing estimate',/Waiting for a prerequisite/.test(await loc('#rcAside').textContent())&&/Add minutes/.test(await loc('#rcAside').textContent()));
+ await click('#rcAside summary');
+ const minutes=loc('[aria-label="Minutes left for Reply"]');
+ await minutes.fill('18');await minutes.press('Tab');
+ ok('Adding missing minutes updates preview',/Reply/.test(await loc('#rcResult .rcLine:visible').allTextContents().then(t=>t.join('')))&&await loc('#rcAside .rcLine').count()===1);
+ await click('#rcApply');await page.locator('.nextTask').waitFor();
+ const saved=await rows();
+ ok('Manual estimate and dependency applied without moving protected task',saved[3].len===18&&saved[3].at===580&&saved[2].recovery.reason==='blocked'&&saved[1].at===660);
+ await paste();
+ ok('Reimport original after a replan skips all duplicates',await loc('[data-cmd=apply]').isDisabled()&&/4 duplicates/.test(await loc('dialog').innerText()));
+ await goTab(page,'today');
+ await open();await click('[data-limit="10"]');
+ await page.clock.setFixedTime(new Date(at(today,'09:15')));
+ await click('#rcApply');await loc('#rcApply').waitFor({state:'hidden'});
+ ok('Stale preview expires without writing',JSON.stringify(await rows())===JSON.stringify(saved));
+ await goTab(page,'today');await open();
+ await page.evaluate(k=>{const cache=JSON.parse(localStorage['daily-cache-test']);cache[k].journal='Other tab';localStorage['daily-cache-test']=JSON.stringify(cache)},id);
+ await click('#rcApply');await loc('#rcApply').waitFor({state:'hidden'});
+ ok('A concurrent tab edit blocks the entire replan',JSON.stringify(await rows())===JSON.stringify(saved)&&await page.evaluate(k=>JSON.parse(localStorage['daily-cache-test'])[k].journal==='Other tab',id));
+ await page.reload();await open();
+ await page.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='daily-q-test')throw new Error('full');return set.call(this,k,v)}});
+ await click('#rcApply');await loc('#rcApply').waitFor({state:'hidden'});
+ ok('Unavailable local storage leaves both copies intact',JSON.stringify(await rows())===JSON.stringify(saved)&&await page.evaluate(()=>window.DailyCalendar.read().items[0].at)===540);
+ await ctx.close();
+ const local={[id]:{plan:initial,journal:doc.journal}};
+ const off=await newPage(browser,{local,offline:true,cache:local});
+ await off.page.clock.setFixedTime(new Date(at(today,'09:00')));await off.page.reload();
+ await off.page.click('[data-do=recover]');await off.page.frameLocator('#calendarFrame').locator('#rcApply').click();
+ await off.page.waitForFunction(k=>JSON.parse(localStorage['daily-q-test']||'{}')[k]?.plan[0].at===540,id);
+ await off.page.reload();await off.page.waitForSelector('.nextTask');
+ ok('Offline replan survives restart and queues only today',await off.page.evaluate(k=>Object.keys(JSON.parse(localStorage['daily-q-test'])).join()===k&&window.DailyCalendar.read().items[0].at===540,id));
+ await off.ctx.close();
+}
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+await recoveryChecks(browser);
+await recoverySafety(browser);
+if(process.env.RECOVERY_ONLY){await browser.close();process.exit(fail?1:0)}
 // Short Week blocks show complete lines at every zoom, including metadata and flags.
 for(const width of [390,1280,1646]){
  const entry=(id,at,len,title,extra={})=>({id,date:today,at,len,cat:'Study',history:[],title,...extra});
@@ -1084,7 +1207,7 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
 {
   const server=createServer((req,res)=>{
     const file=req.url==='/'?'index.html':req.url.slice(1);
-    if(!['index.html','calendar.html','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
+    if(!['index.html','calendar.html','recovery.js','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
       res.writeHead(404);res.end();return;
     }
     res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':'application/json');
