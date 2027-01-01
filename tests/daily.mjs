@@ -43,7 +43,7 @@ window.supabase={createClient:()=>({
       if(c[row.id])return {error:{code:'23505'}};
       c[row.id]=row.data;write(c);return{error:null};
     },
-    upsert:async row=>{if(window.offline)return {error:'offline'};window.writes=(window.writes||0)+1;const c=cache();c[row.id]=row.data;write(c);return{error:null}},
+    upsert:async row=>{if(window.offline)return {error:'offline'};window.writes=(window.writes||0)+1;const c=cache();for(const r of [].concat(row))c[r.id]=r.data;if(Array.isArray(row))window.batch=row.map(r=>r.id);write(c);return{error:null}},
     delete:()=>({eq(col,val){if(col==='user_id'&&val==='test')return this;const c=cache();delete c[val];write(c);return{error:null}}})
   }),
   channel:()=>({on(){return this},subscribe(){return this}}),
@@ -64,6 +64,7 @@ async function newPage(browser,{cache={},viewport,local,queue,offline=false,touc
   page.on('pageerror',e=>{fail++;console.log('PAGEERROR',e.message)});
   await page.route('**/*',r=>{
     if(r.request().url()===BASE)return r.fulfill({contentType:'text/html',body:fs.readFileSync(html)});
+    if(r.request().url()===BASE+'planning.js')return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(new URL('planning.js',html))});
     if(r.request().url()===BASE+'recovery.js')return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(new URL('recovery.js',html))});
     if(r.request().url()===BASE+'calendar.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(new URL('calendar.html',html))});
     if(r.request().url()===BASE+'supabase.js')return r.fulfill({contentType:'application/javascript',body:STUB});
@@ -95,6 +96,69 @@ const goTab=async(page,tab)=>{
   }else await button.click();
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
+async function patchChecks(browser){
+ const id='d-'+today,tomorrow=addD(today,1),dest='d-'+tomorrow;
+ const entry=(id,title,at,more={})=>{
+   const base={date:today,title,cat:'Study',at,len:45,step:'Read',fixed:false,flag:false,...more};
+   return {...base,id,history:[{...base,type:'created',when:Date.now()}]}
+ };
+ const cache={
+   [id]:{plan:[entry('a','Search',615,{series:'cs50'}),entry('b','Python',700),entry('c','Lunch',780,{fixed:true})],
+     food:[{f:'secret meal',g:100,k:50,p:3}],journal:'secret journal',w:80},
+   [dest]:{plan:[entry('d','Search',615,{series:'cs50',date:tomorrow})],journal:'keep me'},
+   's-1':{date:today,start:at(today,'08:00'),end:at(today,'08:10'),activeMs:600000,mins:10,task:'a',cat:'study',title:'Search'}
+ };
+ const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:{width:375,height:790}});
+ await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t,readText:async()=>''}}));
+ await page.clock.setFixedTime(new Date(at(today,'09:00')));await page.reload();
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ const f=page.frameLocator('#calendarFrame');
+ await expandDay(page);await page.click('#aiout');
+ const copied=await page.evaluate(()=>window.copied);
+ ok('Plan export omits private fields and tracks remaining minutes',copied?.startsWith('DAILY-CONTEXT')&&!copied.includes('secret')&&copied.includes('"remaining":35')&&copied.includes(tomorrow),copied?.slice(0,320));
+ const token=copied.match(/revision: (\w+)/)[1];
+ const text=['DAILY-PATCH','revision: '+token,'MOVE | T01 | '+today+' | 23:30-00:15','MOVE | T02 | '+tomorrow+' | 01:15-02:45','UPDATE | T02 | step=Work through examples | remaining=90','CREATE | '+today+' | 13:15-13:45 | TASK | Review notes | @study','END-PATCH'].join('\n');
+ await page.click('#aiin');await page.fill('#ait',text);await page.click('#aiapply');
+ await f.locator('#modal').waitFor();
+ if(!await f.locator('#patchApply').count())console.log('Review error',await f.locator('#modal').innerText());
+ ok('Conflicting change blocks the batch',await f.locator('#patchApply').isDisabled()&&/Lunch/.test(await f.locator('#aiRows').innerText()));
+ await f.locator('#aiRows input').last().click();
+ ok('Excluding one change recalculates safely',await f.locator('#patchApply').isEnabled()&&JSON.stringify(await readCache(page))===JSON.stringify(cache));
+ if(process.env.PATCH_SHOT)await page.screenshot({path:process.env.PATCH_SHOT});
+ await f.locator('#patchApply').click();
+ await page.waitForFunction(()=>window.batch?.length===2);
+ const saved=await readCache(page),moved=saved[dest].plan.find(x=>x.id==='b');
+ ok('Two days sync in one request and keep identity and series',saved[id].plan.length===2&&saved[id].plan[0].len===45&&saved[id].plan[0].at===1410&&saved[dest].plan.length===2&&moved.at===75&&moved.len===90&&moved.history.at(-1).aiRevision===token&&saved[dest].plan.find(x=>x.id==='d').series==='cs50',saved[dest]);
+ ok('Meals, journals, weight and completed focus logs preserved',saved[id].food[0].f==='secret meal'&&saved[id].journal==='secret journal'&&saved[dest].journal==='keep me'&&saved[id].w===80&&JSON.stringify(saved['s-1'])===JSON.stringify(cache['s-1']));
+ await f.locator('#toast [data-cmd=undo]').click();
+ await page.waitForFunction(d=>JSON.parse(localStorage.server)[d].plan.length===3,id);
+ const undone=await readCache(page);
+ ok('One Undo restores both dates',undone[id].plan.find(x=>x.id==='b').at===700&&undone[dest].plan.length===1&&undone[id].plan[0].at===615);
+ await page.evaluate(paste=>window.frames[0].calendarAPI.refresh({paste}),text);
+ ok('Replaying even an undone revision fails',await f.locator('.aiWarning').count()===1&&!await f.locator('#patchApply').count());
+ await page.evaluate(()=>window.frames[0].calendarAPI.refresh({action:'aiOptions'}));
+ await f.locator('.aiMode[data-mode=food]').click();
+ const food=await page.evaluate(()=>window.copied);
+ ok('Nutrition omits schedules and journal',food.includes('secret meal')&&!food.includes('secret journal')&&!food.includes('Python'));
+ await page.evaluate(()=>window.frames[0].calendarAPI.refresh({action:'aiOptions'}));
+ await f.locator('.aiMode[data-mode=week]').click();
+ const week=await page.evaluate(()=>window.copied);
+ ok('Weekly copy includes next seven days',week.includes('through: '+addD(today,6)));
+ await page.evaluate(paste=>window.frames[0].calendarAPI.refresh({paste}),['DAILY-PATCH',week.split('\n')[1],'CAPACITY | 40','REPLAN | today','END-PATCH'].join('\n'));
+ ok('Adaptive review uses linked minutes',/35 min scheduled/.test(await f.locator('#aiRows').innerText()));
+ await page.evaluate(()=>window.offline=true);
+ await f.locator('#patchApply').click();
+ await f.locator('#patchApply').waitFor({state:'hidden'});
+ const pending=await page.evaluate(d=>JSON.parse(localStorage['daily-q-test'])[d],id);
+ ok('Offline adaptive revision stages the whole day and retains food',pending.plan.find(x=>x.id==='a').len===35&&pending.food[0].f==='secret meal');
+ await page.reload();await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ await page.waitForFunction(d=>JSON.parse(localStorage.server)[d].plan.find(x=>x.id==='a').len===35,id);
+ ok('Queued plan survives offline reload and syncs once', (await readCache(page))[id].plan.filter(x=>x.id==='a').length===1);
+ await page.evaluate(()=>window.frames[0].calendarAPI.refresh({action:'planExport',mode:'analysis'}));
+ const report=await f.locator('#output').inputValue();
+ ok('Analysis distinguishes AI and adaptive edits without journals',report.includes('AI + adaptive')&&report.includes('"source":"AI"')&&!report.includes('secret journal'));
+ await ctx.close()
+}
 async function recoveryChecks(browser){
  const id='d-'+today,tomorrow=addD(today,1);
  const task=(id,title,at,len,extra={})=>{
@@ -215,6 +279,8 @@ async function recoverySafety(browser){
  await off.ctx.close();
 }
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+await patchChecks(browser);
+if(process.env.PATCH_ONLY){await browser.close();process.exit(fail?1:0)}
 await recoveryChecks(browser);
 await recoverySafety(browser);
 if(process.env.RECOVERY_ONLY){await browser.close();process.exit(fail?1:0)}
@@ -1207,7 +1273,7 @@ const library=names.map(n=>n+' | 212 | 9').join('\n');
 {
   const server=createServer((req,res)=>{
     const file=req.url==='/'?'index.html':req.url.slice(1);
-    if(!['index.html','calendar.html','recovery.js','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
+    if(!['index.html','calendar.html','recovery.js','planning.js','sw.js','supabase.js','manifest.webmanifest','icon-192.png','icon-512.png'].includes(file)){
       res.writeHead(404);res.end();return;
     }
     res.setHeader('content-type',file.endsWith('.js')?'application/javascript':file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':'application/json');

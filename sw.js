@@ -1,5 +1,5 @@
-const V='daily-v17';
-const SHELL=['./','./index.html','./calendar.html','./recovery.js','./supabase.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const V='daily-v18';
+const SHELL=['./','./index.html','./calendar.html','./recovery.js','./planning.js','./supabase.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>/^daily-v\d+$/.test(k)&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{

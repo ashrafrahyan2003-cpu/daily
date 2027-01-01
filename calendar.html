@@ -921,10 +921,18 @@ dialog.recoverySheet{width:min(510px,96vw);overflow:hidden}
 .rcActions button:disabled{opacity:.45}
 #replanRules select{max-width:65%}
 @media(max-width:760px){dialog.recoverySheet{width:100%}}
+.aiMode,.aiLine{width:100%;text-align:left;padding:14px 2px;display:flex;gap:12px;align-items:flex-start;line-height:1.45;border-bottom:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.aiMode{display:block}
+.aiMode small,.aiLine small,.aiLine del{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.aiLine b,.aiLine strong{display:block;margin:3px 0}
+.aiLine input[type=checkbox]{width:21px;height:21px;flex-shrink:0;margin:3px 0;accent-color:var(--red)}
+.aiWarning{color:var(--red);font-size:14px;overflow-wrap:anywhere}
+#aiRows p{margin:8px 0}
 </style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
 <script src="./recovery.js"></script>
+<script src="./planning.js"></script>
 <script>// model
 'use strict';
 if(parent===window){location.replace('./?tab=calendar')}else if(parent.DailyCalendar){
@@ -950,7 +958,7 @@ function historical(x){let v=snapshot(x);delete v.file;if(x.recovery)v.recovery=
 function create(y,when=Date.now()){let x={...emptyTask(y.date),...y,id:uid(),done:null,removed:false,created:when};x.history=[{...historical(x),when,type:'created'}];return x}
 function revise(x,change,type='edited',when=Date.now()){
  if(!x.history?.length)x.history=[{...historical(x),type:'original',when:null}];
- if(x.recovery&&type!=='replanned'){
+ if(x.recovery&&type!=='replanned'&&type!=='ai'){
    if(change.fixed||change.len!=null&&change.len!==x.len)delete x.recovery;
    else if(change.date&&change.date!==x.date||'at' in change&&x.at!==change.at)
      x.recovery={...x.recovery,state:'planned',reason:'manual'};
@@ -1021,13 +1029,16 @@ function refresh(jump){
      case 'alerts':settings();break;
      case 'files':files();break;
      case 'analysis':exportDialog();break;
+     case 'manualCopy':manualCopy(jump.text);break;
+     case 'planExport':planExport(jump.mode);break;
+     case 'aiOptions':planOptions();break;
      case 'prompt':show('AI instructions','<textarea readonly rows="16" id="output">'+esc(instructions())+'</textarea>'+btn('copy','primary','Copy instructions'));break;
      case 'log':actualForm();break;
      case 'recover':replan(jump.source);break;
      case 'backlog':backlog();break;
    }
  }
- if(jump?.paste)paste(jump.paste);
+ if(jump?.paste)jump.paste.includes('DAILY-PATCH')?reviewPatch(jump.paste):paste(jump.paste);
  if(jump?.event&&find(jump.event))eventChoice(find(jump.event));
 }
 function commit(type,update,opts={}){
@@ -1042,8 +1053,16 @@ function commit(type,update,opts={}){
  const action=makeChange(old,type);
  if(action&&type==='task.replanned')action.recoveryDate=key();
  const guard=action?.recoveryDate||(opts.direction==='undo'?undoStack:opts.direction==='redo'?redoStack:[]).at(-1)?.recoveryDate;
- if(!host.write(old,data(),guard)){
-   db.mine=old;refresh({});notify(guard?'Nothing saved. Check device storage and reload Daily.':'Focus changed. Check the current timer.');return
+ if(action&&opts.aiRevision){
+   action.aiRevision=opts.aiRevision;
+   for(const c of action.changes){
+     const x=old.items.find(v=>v.id===c.id);
+     if(x)c.overlaps=old.items.filter(v=>plans.conflict(x,[v])).map(v=>v.id)
+   }
+ }
+ const aiRevision=action?.aiRevision||(opts.direction==='undo'?undoStack:opts.direction==='redo'?redoStack:[]).at(-1)?.aiRevision;
+ if(!host.write(old,data(),guard,aiRevision)){
+   db.mine=old;refresh({});notify(guard||aiRevision?'Nothing saved. Check device storage and reload Daily.':'Focus changed. Check the current timer.');return
  }
  if(action){undoStack.push(action);if(undoStack.length>50)undoStack.shift();redoStack=[]}
  if(opts.direction){
@@ -1521,6 +1540,7 @@ function generateExport(f){
  if(f.f2)out.stats.behavior=patterns(stats(a,z));
  if(f.f3)out.sessions=sessions.map(s=>({id:s.id,source:s.source||'timer',task:s.task,category:s.cat,title:s.title,start:timeText(s.start),end:timeText(s.end),activeSeconds:Math.round(s.ms/1000)}));
  if(f.f4)out.history=data().items.filter(x=>x.history.some(inRange)).map(x=>({id:x.id,moves:x.history.filter(h=>h.type==='moved').length,history:x.history.map(h=>({...h,at:h.at==null?null:clock(h.at),when:h.when?timeText(h.when):null}))})).sort((a,b)=>b.moves-a.moves);
+ if(f.f4)out.revisions=out.history.map(({id,history})=>({id,changes:history.map((h,i)=>({source:h.source||(h.type==='replanned'?'adaptive':i?'manual':'original'),when:h.when,date:h.date,at:h.at,len:h.len,state:h.recovery?.state,action:h.type}))}));
  if(f.f5)out.reflections=Object.fromEntries(Object.entries(data().notes).filter(([d])=>d>=a&&d<=z));
  show('Review export','<textarea id="output" readonly rows="15">'+esc('DAILY-ANALYSIS\n'+JSON.stringify(out,(k,v)=>['file','people','link'].includes(k)?undefined:v)+'\nEND-ANALYSIS')+'</textarea><p class="fine">History follows included tasks across dates, including moves outside the selected period.</p><div class="actions">'+btn('export','standard','Back')+btn('copy','primary','Copy to clipboard')+'</div>',true)
 }
@@ -1659,6 +1679,142 @@ function replan(source){
  }
  draw()
 }
+// AI revisions stay device- and account-local until the reviewed edits are saved.
+const plans=window.DailyPlans,planKey=()=>storage+'.plans.2.'+host.account();
+function planStore(){
+ try{return JSON.parse(localStorage.getItem(planKey())||'{}')}catch{return {}}
+}
+function planData(raw,n){
+ const source=structuredClone(raw);
+ for(const d of days(add(key(),-1),n+2))if(source.template&&!source.dates.includes(d))source.items.push(...host.template(d));
+ return {...source,groups:source.groups.filter(g=>!g.archived&&!g.hiddenByParent).map(g=>g.name),date:key(),now:Date.now()}
+}
+const modes=[['day','Plan today','Today, tomorrow and focus progress'],['week','Plan the week','Seven days and unfinished work from the previous week'],
+ ['analysis','Analyse execution','Last seven days, including revision history'],['food','Nutrition only','Food library, meals, goals and weight'],['custom','Custom export','Choose dates and sections']];
+function planOptions(){
+ const mode=planStore().mode||'day';
+ show('Copy for AI','<p class="fine">Daily remembers your choice on this device. Planning excludes meals and journals.</p>'+
+   modes.map(([k,label,detail])=>'<button class="aiMode" data-mode="'+k+'"><b>'+label+(k===mode?' ✓':'')+'</b><small>'+detail+'</small></button>').join(''));
+ for(const b of modal.querySelectorAll('.aiMode'))b.onclick=()=>copyPlan(b.dataset.mode)
+}
+async function copyPlan(mode=planStore().mode||'day'){
+ const store=planStore(),owner=host.account();
+ if(!owner||owner!==journalOwner)return host.message('Wait for your calendar to load.');
+ let text;
+ try{
+   if(mode==='day'||mode==='week'){
+     const week=mode==='week';
+     const out=plans.context({...planData(host.read(),week?7:2),week,revision:'R'+uid().replaceAll('-','').slice(0,12)});
+     store.snapshots=[out.snapshot,...(store.snapshots||[]).filter(s=>s.date===key()).slice(0,7)];
+     text=out.text
+   }else if(mode==='food')text=host.nutrition();
+   localStorage.setItem(planKey(),JSON.stringify({...store,mode}))
+ }catch(e){return host.message('Could not prepare the export. '+e.message)}
+ if(!text)return host.visible()?planExport(mode):host.showCalendar({action:'planExport',mode});
+ try{
+   await parent.navigator.clipboard.writeText(text);
+   if(owner!==host.account())return;
+   if(modal.open)modal.close();
+   (host.visible()?notify:host.message)(modes.find(v=>v[0]===mode)[1]+' copied')
+ }catch{
+   if(owner===host.account())host.visible()?manualCopy(text):host.showCalendar({action:'manualCopy',text})
+ }
+}
+function planExport(mode){
+ if(mode==='analysis')generateExport({from:add(key(),-6),to:key(),f0:true,f1:true,f2:true,f3:true,f4:true});
+ else exportDialog()
+}
+function manualCopy(text){
+ show('Select and copy','<textarea rows="14" id="manual" readonly>'+esc(text)+'</textarea>'+btn('copyPlanText','primary','Copy'));
+ $('manual').select()
+}
+function patchError(text,msg){
+ paste(text);
+ const p=document.createElement('p');p.className='aiWarning';p.textContent=msg;p.setAttribute('role','alert');$('input').before(p)
+}
+const snapshotFor=revision=>planStore().snapshots?.find(x=>x.revision===revision);
+function reviewPatch(text){
+ try{
+   const parsed=plans.parse(text),revision=parsed.revision,snapshot=snapshotFor(revision);
+   const raw=host.read(),input=planData(raw,7),omit=new Set();
+   const compute=()=>plans.preview({...input,now:Date.now(),parsed,snapshot,omit});
+   let result=compute();
+   const describe=(x,b)=>{
+     const out=[plans.span(x).replace(/\d{4}-\d\d-\d\d/g,d=>d===key()?'Today':d===add(key(),1)?'Tomorrow':short(d))];
+     if(!b||x.cat!==b.cat)out.push(x.cat);
+     if(!x.fixed&&(!b||plans.priority(x)!==plans.priority(b)))out.push(plans.priority(x));
+     if(x.rules?.mode==='keep')out.push('Protected');
+     if(x.rules?.from!=null)out.push('From '+clock(x.rules.from));
+     if(x.rules?.by!=null)out.push('By '+clock(x.rules.by));
+     if(x.rules?.after)out.push('Requires '+(input.items.find(v=>v.id===x.rules.after)?.title||'another task'));
+     if(x.recovery?.total!=null)out.push(Math.max(0,x.recovery.total-(x.recovery.worked||0))+' min left');
+     else if(x.at==null&&x.estimate)out.push(x.len+' min');
+     if(x.step&&x.step!==b?.step)out.push(x.step);
+     if(x.recovery?.state==='later'&&x.recovery.reason!=='choice'){
+       const why={capacity:'Over the work limit',deadline:'Past the deadline',gap:'No open slot',optional:'Optional',blocked:'Waiting on a prerequisite',estimate:'Estimate needed',review:'Review logged time'};
+       if(why[x.recovery.reason])out.push(why[x.recovery.reason])
+     }
+     return esc(out.join(' · '))
+   };
+   const line=r=>{
+     const {before:b,after:x}=r;
+     return '<label class="aiLine"><input type="checkbox" data-ref="'+r.ref+'" '+(r.locked||r.unchanged?'disabled':r.excluded?'':'checked')+'><span><small>'+r.ref+' · '+
+      esc(r.locked|| (r.excluded?'Excluded':r.unchanged?'No change':r.ops.length?r.ops.map(v=>v[0]+v.slice(1).toLowerCase()).join(' · '):'Replan'))+'</small><b>'+esc(x?.title||r.title)+'</b>'+
+      (b&&x&&!r.unchanged?'<del>'+esc(b.title===x.title?'':b.title+' · ')+describe(b,x)+'</del>':'')+
+      (x?'<span>'+describe(x,b)+'</span>':'')+(r.note?'<small>'+esc(r.note)+'</small>':'')+
+      (r.issue?'<strong class="aiWarning">'+esc(r.issue)+'</strong>':'')+'</span></label>'
+   };
+   show('Review plan changes','<div class="editorBody" id="aiRows"></div><div class="rcActions"><button class="text" id="patchBack">Back</button><button class="primary" id="patchApply">Apply changes</button></div>');
+   modal.className='composer recoverySheet';
+   function paint(){
+     const count=result.changes.length;
+     $('aiRows').innerHTML='<p><b>'+count+(count===1?' change':' changes')+(parsed.adaptive?' · '+result.used+' min scheduled':'')+'</b></p>'+
+       '<p class="fine">Completed work and logs stay intact. Uncheck a task to keep it as it is.</p>'+
+       (result.blocked?'<p role="alert" class="aiWarning">'+esc(result.blocked)+'</p>':'')+result.rows.map(line).join('');
+     $('patchApply').disabled=!count||!!result.blocked
+   }
+   paint();
+   $('aiRows').onchange=e=>{
+     const k=e.target.dataset.ref;
+     if(!k)return;
+     e.target.checked?omit.delete(k):omit.add(k);
+     try{result=compute();paint()}catch(e){patchError(text,e.message)}
+   };
+   $('patchBack').onclick=()=>paste(text);
+   $('patchApply').onclick=()=>{
+     if(result.blocked||!result.changes.length)return;
+     const reviewed=result;
+     const dates=[...new Set(result.changes.map(r=>r.after.date))];
+     ensureDates(dates);
+     commit('task.ai',()=>{
+       if(!modal.open||!$('patchApply')||reviewed!==result||result.blocked||!result.changes.length)return false;
+       const fresh=host.read();
+       if(!sameValue(snapshot,snapshotFor(revision))||!['items','run','sessions','template','groups'].every(k=>sameValue(raw[k],fresh[k]))||
+         result.changes.some(r=>r.before&&!sameValue(find(r.before.id),r.before))){
+         patchError(text,'Your plan changed. Review it again.');return false
+       }
+       try{
+         const next=compute();
+         if(!sameValue(next,result)){result=next;paint();notify('Time changed. Review the refreshed plan.');return false}
+       }catch(e){patchError(text,e.message);return false}
+       const when=Date.now();
+       for(const {before,after} of result.changes){
+         let x;
+         if(before){
+           x=find(before.id);
+           const delta=Object.fromEntries(Object.entries(after).filter(([k,v])=>!sameValue(v,before[k])));
+           revise(x,delta,'ai',when)
+         }else{
+           x=create(after,when);data().items.push(x)
+         }
+         Object.assign(x.history.at(-1),{aiRevision:revision,source:parsed.adaptive?'AI + adaptive':'AI'})
+       }
+     },{aiRevision:revision,msg:'Plan updated',reset:true,after:()=>{
+       try{const store=planStore();store.snapshots=store.snapshots.filter(s=>s.revision!==revision);localStorage.setItem(planKey(),JSON.stringify(store))}catch{}
+     }})
+   }
+ }catch(e){patchError(text,e.message)}
+}
 function backlog(){
  const xs=prior();show('Unfinished tasks','<p>Move an item to today or tap its title to pick another day.</p>'+(xs.map(x=>entry(x,btn('bring','text','Today',x.id),{date:true})).join('')||'<div class="empty">All caught up.</div>'),true)
 }
@@ -1674,9 +1830,9 @@ date: ${add(day,1)}
 END-CALENDAR`;
 const instructions=()=>`Discuss plans normally and challenge unrealistic workloads. Keep fixed commitments, buffers and completed work intact. Treat pasted DAILY-ANALYSIS as context and distinguish unknown starts from missed work. Only when I request an export, return exactly one plain text block in this format, without commentary. Use ISO dates and 24-hour times. One date header per day. Use TASK for actionable work, EVENT for a fixed commitment. ANYTIME is for untimed tasks. Optional step line directly below a task. Categories are ${groups.map(c=>'@'+slug(c)).join(', ')}. Write individual dates for repeats. Do not invent all-day or recurrence commands. Use !important only when agreed. Never include a pipe inside a title. Use same-day 24-hour ranges through 24:00. Split overnight items. For a TASK only, append !optional for extra work or !keep to protect a specific time. Important overrides optional. For an ANYTIME task append an explicit estimate like !45m or leave it for review. Merge skips matching dates, start times and titles, so do not resend existing entries or attempt to update them by changing the time. Do not invent commitments. Example:
 
-${example()}`;
+${example()}\n\nFor revisions using DAILY-CONTEXT, use this format instead.\n${plans.help}`;
 function paste(text=''){
- show('Paste from AI',`<p>Paste a DAILY-CALENDAR block or one or more Daily timetable blocks. You’ll review changes before applying them.</p><textarea id="input" rows="9" placeholder="DAILY-CALENDAR …" autofocus>${esc(text)}</textarea>
+ show('Paste from AI',`<p>Paste a DAILY-PATCH revision, a DAILY-CALENDAR plan or Daily timetable blocks. You’ll review changes before applying them.</p><textarea id="input" rows="9" placeholder="DAILY-CALENDAR …" autofocus>${esc(text)}</textarea>
  <div class="flex wrap">${btn('example','text','Try example')+btn('prompt','text','Copy format for AI')}</div><div class="actions">${btn('clip','standard','Paste clipboard')+btn('preview','primary','Review')}</div>`,true)
 }
 function parse(txt){
@@ -1946,6 +2102,7 @@ function makeChange(old,type){
 }
 function applyHistory(action,direction){
  const backward=direction==='undo',jobs=[];
+ if(action.aiRevision&&!sameValue(baseline,host.read())){notify('Refresh before changing the plan.');return false}
  if(action.recoveryDate&&(active()||!sameValue(baseline,host.read()))){notify('Check the timer and refresh before changing the plan.');return false}
  for(const {collection,id,keys,before,after} of action.changes){
    const list=data()[collection],current=list.find(x=>x.id===id);
@@ -1954,6 +2111,9 @@ function applyHistory(action,direction){
       notify('This day changed. No changes made.',()=>skipObsolete(action,direction),'Skip');return false
     }
     if(collection==='items'&&id===active()?.task){notify('Finish the running timer before changing this item.');return false}
+   if(action.aiRevision&&(current?.done||!to&&data().sessions.some(s=>s.task===id))){
+     notify('This task has new activity. No changes made.',()=>skipObsolete(action,direction),'Skip');return false
+   }
    const comparable=x=>x&&Object.fromEntries(Object.entries(x).filter(([k])=>k!=='history'));
    const matches=keys?current&&keys.every(k=>sameValue(current[k],from[k])):sameValue(comparable(current),comparable(from));
    if(!matches||current?.removed&&keys&&!keys.includes('removed')){
@@ -1967,6 +2127,23 @@ function applyHistory(action,direction){
        if(collection==='items')current.history.push({...historical(current),when:Date.now(),type:direction})
      }
    })
+ }
+ if(action.aiRevision){
+   // Test the whole inverse together so swaps are safe and pre-existing overlaps can be restored.
+   const proposed=structuredClone(data().items);
+   for(const {id,before,after} of action.changes){
+     const wanted=backward?before:after,i=proposed.findIndex(x=>x.id===id);
+     if(!wanted)proposed.splice(i,1);
+     else if(i<0)proposed.push(wanted);
+     else Object.assign(proposed[i],wanted)
+   }
+   for(const {id,keys,overlaps} of action.changes){
+     if(keys&&!keys.some(k=>timingKeys.includes(k)))continue;
+     const x=proposed.find(y=>y.id===id);
+     if(x&&plans.conflict(x,proposed.filter(y=>!backward||!overlaps?.includes(y.id)))){
+       notify('A different booking overlaps. No changes made.',()=>skipObsolete(action,direction),'Skip');return false
+     }
+   }
  }
  jobs.forEach(fn=>fn());
  const only=action.changes.length===1&&action.changes[0];
@@ -2183,7 +2360,7 @@ function sidebar(){
  return `<aside><div class="brand between"><strong>Calendar</strong>${ib("panel","panel","Close filters")}</div>
 <div class="group"><div class="between"><h3>Categories</h3>${ib('newCat','plus','New calendar')}</div>
  ${groups.map(c=>btn('filter','option','<span class="box '+(filters.has(c)?'checked':'')+'" style="'+color(c)+'">'+ico('check')+'</span>'+esc(c),c,'','aria-pressed="'+filters.has(c)+'"')).join('')}</div>
- <div class="group shortcuts">${btn('recover','option',ico('clock')+'Replan today')+btn('backlog','option',ico('undo')+'Review unfinished')+btn('paste','option',ico('paste')+'Paste from AI')+btn('export','option',ico('copy')+'Copy for AI')+btn('files','option',ico('folder')+'Calendar files')}</div>
+ <div class="group shortcuts">${btn('recover','option',ico('clock')+'Replan today')+btn('backlog','option',ico('undo')+'Review unfinished')+btn('paste','option',ico('paste')+'Paste from AI')+btn('aiCopy','option',ico('copy')+'Copy for AI')+btn('aiOptions','option',ico('gear')+'Export options')+btn('files','option',ico('folder')+'Calendar files')}</div>
  ${miniMonth()}<div class="foot">${btn('note','option','Daily reflection')}
 ${ib('settings','gear','Settings')}</div></aside>`
 }
@@ -2777,11 +2954,14 @@ document.addEventListener('click',e=>{
  case 'clip':navigator.clipboard?.readText?navigator.clipboard.readText().then(s=>$('input').value=s).catch(()=>$('input').focus()):$('input').focus();return;
  case 'example':$('input').value=example();return;
  case 'prompt':copyText(instructions());return;
- case 'preview':preview=parse($('input').value);review();return;
+ case 'preview':if($('input').value.includes('DAILY-PATCH'))return reviewPatch($('input').value);preview=parse($('input').value);review();return;
  case 'importMode':review(id!=='Merge');return;
  case 'back':paste(preview.txt);return;
  case 'apply':applyPlan();return;
  case 'export':exportDialog();return;
+ case 'aiCopy':copyPlan();return;
+ case 'aiOptions':planOptions();return;
+ case 'copyPlanText':copyText($('manual').value);return;
  case 'copy':copyText($('output').value);return;
  case 'note':note();return;
  case 'saveNote':commit('reflection.saved',()=>{data().notes[day]=$('reflection').value},{msg:'Reflection saved'});return;
@@ -3473,7 +3653,7 @@ function refreshActual(){
 }
 setInterval(refreshActual,1500);document.addEventListener('visibilitychange',refreshActual);
 view=calendarMode=small()?data().firstView||'Day':'Week';
-window.calendarAPI={back:calendarBack,canLeave,refresh,unlock,silence,alertOutside(){
+window.calendarAPI={copyPlan,back:calendarBack,canLeave,refresh,unlock,silence,alertOutside(){
   if(!host.native()&&(matchMedia('(pointer:coarse)').matches||db.prefs.desktop)){
     chime();if(db.prefs.vibrate&&navigator.vibrate)navigator.vibrate([500,200,500])
   }

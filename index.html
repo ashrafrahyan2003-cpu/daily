@@ -634,6 +634,19 @@ async function flush(){
     // New keys can be added while an earlier write is in flight.
     for(let ids=Object.keys(Q);ids.length;ids=Object.keys(Q)){
       for(const id of ids){
+        if(!Object.hasOwn(Q,id))continue;
+        // A move can change two day documents. Send all queued days together,
+        // retaining any newer local versions while the request is in flight.
+        if(/^d-/.test(id)&&Q[id]){
+          const batch=Object.entries(Q).filter(([k,v])=>/^d-/.test(k)&&v);
+          if(batch.length>1){
+            const updated_at=new Date().toISOString();
+            const r=await sb.from('docs').upsert(batch.map(([id,data])=>({user_id:S.uid,id,data,updated_at})),{onConflict:'user_id,id'});
+            if(r.error)throw r.error;
+            for(const [k,v] of batch)if(Q[k]===v)delete Q[k];
+            persist();continue
+          }
+        }
         const obj=Q[id];
         const firstStart=id==='timer'&&obj&&pendingStart===obj.first;
         if(firstStart){
@@ -1121,7 +1134,7 @@ function nextTitle(k){
 }
 const actionIcon=(d,size=20)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
 const playMark='<svg width="14" height="14" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1Q2 0 3 .6L11 5.4Q12 6 11 6.6L3 11.4Q2 12 2 11Z"/></svg>';
-const dayActions=()=>`<div class="planTools"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><button class="btn" data-do="plan">＋ Add task</button><button class="btn ghost" data-do="templates">Templates</button><button class="btn ghost" data-do="log">Log past activity</button></div>`;
+const dayActions=()=>`<div class="planTools"><button class="btn" id="aiin">Paste from AI</button><button class="btn ghost" id="aiout">Copy for AI</button><button class="btn ghost" aria-label="Choose what to copy" data-do="aiOptions">⌄</button><button class="btn" data-do="plan">＋ Add task</button><button class="btn ghost" data-do="templates">Templates</button><button class="btn ghost" data-do="log">Log past activity</button></div>`;
 const setAside=x=>!x.done&&x.at==null&&['later','skipped'].includes(x.recovery?.state);
 function currentDay(k,items,first,rows){
   const td=dk(new Date()),isToday=k===td,r=isToday?T():null;
@@ -2381,13 +2394,13 @@ function parsePlan(txt){
   return out;
 }
 function sheetAI(){
-  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane"><h2 style="font-size:20px;margin-bottom:6px">Paste from AI</h2><p class="mut sm" style="margin:0 0 12px">Paste a DAILY-PLAN or DAILY-CALENDAR block. Review it before saving.</p>
+  $('#layer').innerHTML=`<div class="sheet" id="sh"><div class="pane"><h2 style="font-size:20px;margin-bottom:6px">Paste from AI</h2><p class="mut sm" style="margin:0 0 12px">Paste a DAILY-PATCH, DAILY-PLAN or DAILY-CALENDAR block. Review it before saving.</p>
    <textarea id="ait" rows="7"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="aiclip">Paste from clipboard</button></div>
    <ul class="pv" id="aipv"></ul>
    <div class="row" style="margin-top:12px"><button class="btn pri" id="aiapply" disabled>Apply</button><button class="btn ghost" id="aicancel">Cancel</button></div></div></div>`;
-  let plan=null;const show=()=>{const v=$('#ait').value.trim();plan=/^DAILY-CALENDAR\b/m.test(v)?{calendar:v,sum:['Continue to Calendar to review this plan'],err:[]}:v?parsePlan(v):null;$('#aiapply').textContent=plan?.calendar?'Review in Calendar':'Apply';$('#aipv').innerHTML=plan?plan.sum.map(x=>`<li>${esc(x)}</li>`).join('')+plan.err.map(x=>`<li class="err">${esc(x)}</li>`).join(''):'';$('#aiapply').disabled=!(plan&&plan.sum.length)};
+  let plan=null;const show=()=>{const v=$('#ait').value.trim();plan=/^\s*DAILY-(CALENDAR|PATCH)\b/m.test(v)?{calendar:v,sum:['Continue to Calendar to review this plan'],err:[]}:v?parsePlan(v):null;$('#aiapply').textContent=plan?.calendar?'Review in Calendar':'Apply';$('#aipv').innerHTML=plan?plan.sum.map(x=>`<li>${esc(x)}</li>`).join('')+plan.err.map(x=>`<li class="err">${esc(x)}</li>`).join(''):'';$('#aiapply').disabled=!(plan&&plan.sum.length)};
   $('#ait').oninput=show;
-  const rd=async quiet=>{try{const v=await navigator.clipboard.readText();if(v&&/DAILY-(PLAN|CALENDAR)/.test(v)||!quiet){$('#ait').value=v;show()}}catch(e){if(!quiet)toast('Long-press the box and paste instead');$('#ait').focus()}};$('#aiclip').onclick=()=>rd(false);
+  const rd=async quiet=>{try{const v=await navigator.clipboard.readText();if(v&&/DAILY-(PLAN|CALENDAR|PATCH)/.test(v)||!quiet){$('#ait').value=v;show()}}catch(e){if(!quiet)toast('Long-press the box and paste instead');$('#ait').focus()}};$('#aiclip').onclick=()=>rd(false);
   $('#aicancel').onclick=()=>{$('#layer').innerHTML='';render()};
   $('#aiapply').onclick=()=>{if(!plan)return;$('#layer').innerHTML='';if(plan.calendar){showCalendar({paste:plan.calendar});return}S.day=plan.date;saveMany(plan.docs);window.scrollTo(0,0)};
   rd(true);
@@ -2498,7 +2511,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='drive-connect')connectDrive(t);
   else if(t.id==='addm')sheetAdd(false);
   else if(t.id==='aiin')sheetAI();
-  else if(t.id==='aiout')copy(stateForAI());
+  else if(t.id==='aiState')copy(stateForAI());
+  else if(t.id==='aiout'){if(calendarClient)calendarClient.copyPlan();else toast('Calendar is loading. Try again shortly.')}
   else if(t.id==='ttdef'){const D=day(S.day);const nd=Object.assign({},D);delete nd.tt;save('d-'+S.day,nd)}
   else if(t.id==='expfood'){const m=$('#foodmonth').value,txt=monthlyFoodText(m);if(!txt){toast('No food logs for that month');return}exportFile('daily-food-'+m+'.txt',txt,'text/plain')}
   else if(t.id==='exp'){const o=Object.assign({},S.docs);delete o.timer;exportFile('daily-backup-'+dk(new Date())+'.json',JSON.stringify({app:'Daily',v:1,at:new Date().toISOString(),docs:o}),'application/json')}
@@ -2686,7 +2700,7 @@ function groupDates(items){
   for(const x of items){if(!map.has(x.date))map.set(x.date,[]);map.get(x.date).push(x)}
   return map;
 }
-function applyCalendar(prev,next,guardDate){
+function applyCalendar(prev,next,guardDate,aiRevision){
   if(!ready||!S.uid)return false;
   const changes={},before=groupDates(prev.items),after=groupDates(next.items);
   // A move into an untouched day keeps its recurring blocks just like Today.
@@ -2719,14 +2733,14 @@ function applyCalendar(prev,next,guardDate){
     changes.timer=fromRun(next.run);
     beeped=false;
   }
-  // A replan and its inverse each stage exactly one complete day before
-  // touching the in-memory state. The sync queue survives a reload offline.
-  if(guardDate){
-    const id='d-'+guardDate;
-    if(T()||Object.keys(changes).length!==1||!changes[id])return false;
+  // Stage all affected days as one durable queue write before changing local state.
+  if(guardDate||aiRevision){
+    const ids=Object.keys(changes);
+    if(!ids.length||ids.some(id=>!/^d-/.test(id)))return false;
+    if(guardDate&&(T()||ids.length!==1||!changes['d-'+guardDate]))return false;
     try{
       const cached=JSON.parse(localStorage.getItem(CK())||'{}');
-      if(!same(cached[id],S.docs[id])||!same(cached.timer,S.docs.timer)||
+      if(ids.some(id=>!same(cached[id],S.docs[id]))||!same(cached.timer,S.docs.timer)||
          !same(JSON.parse(localStorage.getItem(QK())||'{}'),Q))return false;
       localStorage.setItem(QK(),JSON.stringify({...Q,...changes}));
     }catch{return false}
@@ -2746,6 +2760,7 @@ function theme(dark){
 function showCalendar(jump){switchTab('calendar',jump)}
 function syncCalendar(){
   const visible=isPlanner();
+  if(visible&&calendarJump?.paste)document.querySelector('.toast')?.remove();
   document.body.classList.toggle('calendarOpen',visible);
   calFrame.inert=!visible;
   if(!calFrame.hasAttribute('src')&&(!calendarUnavailable||visible))calFrame.src='./calendar.html';
@@ -2754,6 +2769,13 @@ function syncCalendar(){
   client.refresh(calendarJump);calendarJump=null;
 }
 window.DailyCalendar={
+  showCalendar,nutrition:()=>{
+    const today=dk(new Date());
+    return 'DAILY-NUTRITION\n'+JSON.stringify({today,proteinGoal:cfg().prot,library:foods().map(({n,k,p})=>({name:n,kcalPer100g:k,proteinPer100g:p})),
+      days:Array.from({length:7},(_,i)=>{const date=addD(today,i-6),d=day(date);
+        return {date,target:dailyTarget(date,cfg()).value,weight:d.w?fmtW(d.w)+' '+wU():null,
+          food:(d.food||[]).map(({f,g,k,p})=>({name:f,grams:g,kcal:k,protein:p}))}})})+'\nEND-NUTRITION'
+  },
   account:()=>S.uid,read:calendarState,write:applyCalendar,openColour,defaultFocus:()=>S.tgt||cfg().lastTgt||25,template:d=>structuredClone(dayPlan(d)),
   dark:()=>document.documentElement.classList.contains('dark'),theme,visible:isPlanner,openSettings:()=>switchTab('settings'),section:tab=>{if(isPlanner()){S.tab=tab;renderNav()}},
   leaveWidget:()=>{if(NB()?.leaveWidget)NB().leaveWidget();else window.DailyCalendar.back()},
@@ -3011,7 +3033,7 @@ function settingsPage(){
   <label>First view on phone<select id="calFirst">${['Day','Week','Month','Year'].map(x=>`<option ${C.firstView===x?'selected':''}>${x}</option>`).join('')}</select></label></details></section>
   ${focusOptions()}
   ${healthOptions()}
-  <section class="card"><details><summary>AI & exports</summary><div class="row"><button class="btn" id="aiin">Paste from AI</button><button class="btn" id="aiout">Copy Daily state</button>${opt('analysis','Export activity')+opt('prompt','Calendar format')}</div></details></section>
+  <section class="card"><details><summary>AI & exports</summary><div class="row"><button class="btn" id="aiin">Paste from AI</button><button class="btn" id="aiState">Copy Daily state</button>${opt('analysis','Export activity')+opt('prompt','Calendar format')}</div></details></section>
   ${accountOptions()}
   <section class="card"><details><summary>About Daily</summary><p>Daily · Now & Insights</p><p class="mut sm">Your plans, activity and nutrition use your Daily account. Appearance and alert preferences stay on this device.</p></details></section></div>`
 }
