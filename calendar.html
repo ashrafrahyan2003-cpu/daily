@@ -1057,6 +1057,15 @@ function refresh(jump){
    }
  }
  if(jump?.paste)jump.paste.includes('DAILY-PATCH')?reviewPatch(jump.paste):paste(jump.paste);
+ if(jump?.proposal){
+   const p=jump.proposal;
+   reviewPatch('DAILY-PATCH\nrevision: '+p.batch+'\n'+p.commands+'\nEND-PATCH',p)
+ }
+ if(jump?.plannerUndo)historyReady.then(()=>{
+   const last=undoStack.at(-1);
+   if(last?.aiRevision!==jump.plannerUndo)return notify('Undo on the original device while this is the latest edit.');
+   if(confirm('Undo the last Daily Planner batch?'))changeHistory('undo',last.id)
+ });
  if(jump?.event&&find(jump.event))eventChoice(find(jump.event));
 }
 function commit(type,update,opts={}){
@@ -1751,10 +1760,25 @@ function patchError(text,msg){
  const p=document.createElement('p');p.className='aiWarning';p.textContent=msg;p.setAttribute('role','alert');$('input').before(p)
 }
 const snapshotFor=revision=>planStore().snapshots?.find(x=>x.revision===revision);
-function reviewPatch(text){
+function reviewPatch(text,proposal=null){
+ const problem=msg=>{
+   if(!proposal)return patchError(text,msg);
+   if(modal.open)modal.close();
+   host.message(msg+' Ask ChatGPT for a fresh plan.')
+ };
  try{
-   const parsed=plans.parse(text),revision=parsed.revision,snapshot=snapshotFor(revision);
+   const parsed=plans.parse(text),revision=parsed.revision;
    const raw=host.read(),input=planData(raw,7),omit=new Set();
+   let snapshot;
+   if(proposal){
+     if(proposal.date!==key()||host.account()!==proposal.owner)throw Error('Day or account changed.');
+     snapshot=plans.context({...input,week:true,revision}).snapshot;
+     const byId=new Map(Object.values(snapshot.refs).map(r=>[r.id,r]));
+     snapshot.refs=Object.fromEntries(Object.entries(proposal.refs).map(([ref,id])=>{
+       if(!byId.has(id)||!/^[ET]\d+$/.test(ref))throw Error('Schedule changed.');
+       return [ref,byId.get(id)]
+     }));
+   }else snapshot=snapshotFor(revision);
    const compute=()=>plans.preview({...input,now:Date.now(),parsed,snapshot,omit});
    let result=compute();
    const describe=(x,b)=>{
@@ -1796,25 +1820,33 @@ function reviewPatch(text){
      const k=e.target.dataset.ref;
      if(!k)return;
      e.target.checked?omit.delete(k):omit.add(k);
-     try{result=compute();paint()}catch(e){patchError(text,e.message)}
+     try{result=compute();paint()}catch(e){problem(e.message)}
    };
-   $('patchBack').onclick=()=>paste(text);
-   $('patchApply').onclick=()=>{
+   if(proposal)$('patchBack').textContent='Cancel';
+   $('patchBack').onclick=()=>proposal?modal.close():paste(text);
+   $('patchApply').onclick=async()=>{
      if(result.blocked||!result.changes.length)return;
-     const reviewed=result;
+     const reviewed=result,apply=$('patchApply');
+     if(proposal){
+       apply.disabled=true;
+       const valid=await host.validatePlanner(proposal);
+       if(!modal.open||apply!==$('patchApply')||reviewed!==result)return;
+       if(!valid)return problem('This proposal expired, sync is pending or the schedule changed.');
+       apply.disabled=false
+     }
      const dates=[...new Set(result.changes.map(r=>r.after.date))];
      ensureDates(dates);
      commit('task.ai',()=>{
        if(!modal.open||!$('patchApply')||reviewed!==result||result.blocked||!result.changes.length)return false;
        const fresh=host.read();
-       if(!sameValue(snapshot,snapshotFor(revision))||!['items','run','sessions','template','groups'].every(k=>sameValue(raw[k],fresh[k]))||
+       if((!proposal&&!sameValue(snapshot,snapshotFor(revision)))||!['items','run','sessions','template','groups'].every(k=>sameValue(raw[k],fresh[k]))||
          result.changes.some(r=>r.before&&!sameValue(find(r.before.id),r.before))){
-         patchError(text,'Your plan changed. Review it again.');return false
+         problem('Your plan changed. Review it again.');return false
        }
        try{
          const next=compute();
          if(!sameValue(next,result)){result=next;paint();notify('Time changed. Review the refreshed plan.');return false}
-       }catch(e){patchError(text,e.message);return false}
+       }catch(e){problem(e.message);return false}
        const when=Date.now();
        for(const {before,after} of result.changes){
          let x;
@@ -1828,10 +1860,11 @@ function reviewPatch(text){
          Object.assign(x.history.at(-1),{aiRevision:revision,source:parsed.adaptive?'AI + adaptive':'AI'})
        }
      },{aiRevision:revision,msg:'Plan updated',reset:true,after:()=>{
+       if(proposal)return;
        try{const store=planStore();store.snapshots=store.snapshots.filter(s=>s.revision!==revision);localStorage.setItem(planKey(),JSON.stringify(store))}catch{}
      }})
    }
- }catch(e){patchError(text,e.message)}
+ }catch(e){problem(e.message)}
 }
 function backlog(){
  const xs=prior();show('Unfinished tasks','<p>Move an item to today or tap its title to pick another day.</p>'+(xs.map(x=>entry(x,btn('bring','text','Today',x.id),{date:true})).join('')||'<div class="empty">All caught up.</div>'),true)

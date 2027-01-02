@@ -834,8 +834,48 @@ function start(uid){
   render();
   // A widget can have a newer plan than the cached day. Reconcile before replaying edits.
   if(ready&&!NB()?.hasPendingWidgets?.())startBridge();
-  listen();pull().then(()=>{if(ready&&!bridgeStarted)startBridge()});
+  listen();pull().then(()=>{if(ready&&!bridgeStarted)startBridge();if(S.uid===uid&&location.hash.startsWith('#planner-'))plannerLink()});
 }
+// Only a signed-in Daily user can link, review and approve a proposal.
+const plannerHome='https://daily-planner-ashra-26.alkaliradish128.chatgpt.site/';
+async function plannerRequest(op,code=null){
+  const owner=S.uid;
+  if(!owner)throw Error('Sign in first.');
+  const {data,error}=await sb.rpc('daily_planner_client',{op,code,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  if(error||!data||S.uid!==owner)throw Error('Cannot verify this request.');
+  return data;
+}
+async function disconnectPlanner(){
+  try{
+    if(!(await plannerRequest('status')).connected)return alert('ChatGPT is not linked to this account.');
+    if(!confirm('Disconnect ChatGPT and discard pending proposals? Your calendar stays unchanged.'))return;
+    await plannerRequest('disconnect');toast('ChatGPT disconnected');
+  }catch{alert('Could not disconnect. Check your connection and try again.')}
+}
+const plannerReady=()=>ready&&navigator.onLine&&!S.note&&!Object.keys(Q).length;
+async function plannerLink(){
+  const m=location.hash.match(/^#planner-(connect|review|undo)=([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/);
+  if(!m||!S.uid)return;
+  const [,op,code]=m,owner=S.uid;
+  history.replaceState(null,'',location.pathname+location.search);
+  try{
+    if(op==='connect'){
+      if(!confirm('Link this Daily account to ChatGPT? Only continue if you just tapped Connect Daily in your own Daily Planner.\n\nShare schedule titles, first steps, task progress and focus trends. Food, weight, photos, journals and private notes stay out. Each change needs your approval in Daily.'))return;
+      await plannerRequest(op,code);
+      alert('Daily is connected. You can now plan in ChatGPT. Disconnect anytime in Settings → AI & exports.');
+      return;
+    }
+    await pull();
+    if(!plannerReady()||owner!==S.uid)throw Error();
+    const result=await plannerRequest(op,code);
+    if(!plannerReady()||owner!==S.uid)throw Error();
+    if(op==='review')showCalendar({date:result.date,proposal:{...result,code,owner}});
+    else showCalendar({plannerUndo:result.batch});
+  }catch{
+    alert(op==='connect'?'Could not link accounts. Check your connection or start a fresh link from Daily Planner.':'This proposal could not be verified. Check sync, account and time zone, then ask ChatGPT for a fresh proposal.');
+  }
+}
+addEventListener('hashchange',plannerLink);
 async function boot(){
   let data=null;try{const session=await sb.auth.getSession();if(!session.error)data=session.data}catch(e){}S.booted=true;
   if(data&&data.session)start(data.session.user.id);else{if(data)NB()?.setWidgetAccount?.('');document.body.classList.add('out');render()}
@@ -2603,6 +2643,8 @@ document.addEventListener('click',e=>{
   else if(d.goto){S.day=d.goto;S.tab='today';render();window.scrollTo(0,0)}
   else if(t.id==='drive-connect')connectDrive(t);
   else if(t.id==='addm')sheetAdd(false);
+  else if(t.id==='plannerDisconnect')disconnectPlanner();
+  else if(t.id==='plannerSetup')location.assign(plannerHome);
   else if(t.id==='aiin')sheetAI();
   else if(t.id==='aiState')copy(stateForAI());
   else if(t.id==='aiout'){if(calendarClient)calendarClient.copyPlan();else toast('Calendar is loading. Try again shortly.')}
@@ -2862,6 +2904,10 @@ function syncCalendar(){
   client.refresh(calendarJump);calendarJump=null;
 }
 window.DailyCalendar={
+  async validatePlanner({code,owner}){
+    if(!plannerReady()||S.uid!==owner)return false;
+    try{return (await plannerRequest('validate',code)).valid&&plannerReady()&&S.uid===owner}catch{return false}
+  },
   showCalendar,nutrition:()=>{
     const today=dk(new Date());
     return 'DAILY-NUTRITION\n'+JSON.stringify({today,proteinGoal:cfg().prot,library:foods().map(({n,k,p})=>({name:n,kcalPer100g:k,proteinPer100g:p})),
@@ -3126,7 +3172,7 @@ function settingsPage(){
   <label>First view on phone<select id="calFirst">${['Day','Week','Month','Year'].map(x=>`<option ${C.firstView===x?'selected':''}>${x}</option>`).join('')}</select></label></details></section>
   ${focusOptions()}
   ${healthOptions()}
-  <section class="card"><details><summary>AI & exports</summary><div class="row"><button class="btn" id="aiin">Paste from AI</button><button class="btn" id="aiState">Copy Daily state</button>${opt('analysis','Export activity')+opt('prompt','Calendar format')}</div></details></section>
+  <section class="card"><details><summary>AI & exports</summary><p class="mut sm">Plan in ChatGPT and approve changes here.</p><div class="row"><button class="btn" id="plannerSetup">Manage Daily Planner</button><button class="btn ghost" id="plannerDisconnect">Disconnect ChatGPT</button></div><hr><div class="row"><button class="btn" id="aiin">Paste from AI</button><button class="btn" id="aiState">Copy Daily state</button>${opt('analysis','Export activity')+opt('prompt','Calendar format')}</div></details></section>
   ${accountOptions()}
   <section class="card"><details><summary>About Daily</summary><p>Daily · Now & Insights</p><p class="mut sm">Your plans, activity and nutrition use your Daily account. Appearance and alert preferences stay on this device.</p></details></section></div>`
 }

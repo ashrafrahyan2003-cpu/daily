@@ -21,6 +21,7 @@ const KEY='server';
 const cache=()=>JSON.parse(localStorage.getItem(KEY)||'{}');
 const write=c=>localStorage.setItem(KEY,JSON.stringify(c));
 window.supabase={createClient:()=>({
+  rpc:(...args)=>window.plannerRpc(...args),
   auth:{
     getSession:async()=>({data:{session:{user:{id:'test'}}},error:null}),
     signInWithPassword:async()=>({data:{user:{id:'test'}},error:null}),
@@ -375,6 +376,39 @@ async function recoverySafety(browser){
  await off.ctx.close();
 }
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+async function plannerChecks(browser){
+ const id='d-'+today,cache={[id]:{journal:'private',w:78,food:[],plan:[{id:'one',title:'Original',cat:'Study',date:today,at:600,len:60,history:[]}]}};
+ for(const touch of [false,true]){
+   const {ctx,page}=await newPage(browser,{cache,touch,viewport:touch?{width:360,height:780}:{width:1280,height:840}});
+   await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+   const code='12345678-1234-4321-8123-123456789012',batch='R'+code.replaceAll('-','');
+   await page.evaluate(({batch,today})=>{
+     window.plannerRpc=async(name,{op,code,tz})=>{
+       if(name!=='daily_planner_client'||!code||!tz)throw Error('Missing request');
+       if(op==='review')return {data:{batch,date:today,refs:{T08:'one'},commands:'UPDATE | T08 | title=New name'}};
+       if(op==='undo')return {data:{batch}};
+       if(op==='validate')return {data:{valid:!!window.validProposal}};
+       throw Error(op);
+     }
+   },{batch,today});
+   const open=op=>page.evaluate(hash=>location.hash=hash,'planner-'+op+'='+code);
+   const f=page.frameLocator('#calendarFrame'),apply=f.locator('#patchApply');
+   await open('review');await apply.waitFor();
+   ok('Remote preview maps stable IDs and never writes before approval',await f.locator('#aiRows').innerText().then(s=>s.includes('New name'))&&JSON.stringify(await readCache(page))===JSON.stringify(cache));
+   await apply.click();await apply.waitFor({state:'hidden'});
+   ok('Stale remote proposal cannot apply',JSON.stringify(await readCache(page))===JSON.stringify(cache));
+   await page.evaluate(()=>window.validProposal=true);await open('review');await apply.click();
+   await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].plan[0].title==='New name',id);
+   const updated=(await readCache(page))[id];
+   ok('Approval records the batch and preserves personal logs',updated.plan[0].history.at(-1).aiRevision===batch&&updated.w===78&&updated.journal==='private');
+   page.once('dialog',d=>d.accept());await open('undo');
+   await page.waitForFunction(id=>JSON.parse(localStorage.server)[id].plan[0].title==='Original',id);
+   ok('Confirmed undo restores original task',true);
+   await ctx.close()
+ }
+}
+await plannerChecks(browser);
+if(process.env.PLANNER_ONLY){await browser.close();process.exit(fail?1:0)}
 await ipadWebChecks(browser);
 await tabletChecks(browser);
 if(process.env.TABLET_ONLY){await browser.close();process.exit(fail?1:0)}
