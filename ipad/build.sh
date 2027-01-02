@@ -20,6 +20,8 @@ device)
   ;;
 simulator)
   build iphonesimulator Debug
+  ;;
+boot)
   device=$(xcrun simctl list -j devices available | python3 -c '
 import json,sys
 device_sets=json.load(sys.stdin)["devices"]
@@ -31,7 +33,13 @@ for runtime in sorted(device_sets, reverse=True):
         print(selected["udid"])
         break')
   test -n "$device"
-  xcrun simctl bootstatus "$device" -b
+  echo "$device" > output/simulator.id
+  xcrun simctl boot "$device"
+  xcrun simctl bootstatus "$device"
+  ;;
+smoke)
+  device=$(cat output/simulator.id)
+  app="$PWD/output/build/Debug-iphonesimulator/Daily.app"
   xcrun simctl install "$device" "$app"
   bundle=com.ashra.daily.ipad
   xcrun simctl launch "$device" "$bundle" -DailySmoke
