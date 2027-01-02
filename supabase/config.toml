@@ -1,0 +1,5 @@
+# Daily API authenticates with its own X-Daily-Token header (see
+# docs/daily-connector.md), so the platform JWT check is off for this
+# function only. The token check inside the function is the auth.
+[functions.daily-api]
+verify_jwt = false
