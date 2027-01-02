@@ -16,10 +16,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check Xcode and available iPads
-        run: |
-          xcodebuild -version
-          xcrun simctl list devices available | grep iPad
+      - name: Check Xcode
+        run: xcodebuild -version
       - name: Build unsigned device IPA
         run: bash ipad/build.sh device
       - name: Build and launch in iPad Simulator

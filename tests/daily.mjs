@@ -96,6 +96,46 @@ const goTab=async(page,tab)=>{
   }else await button.click();
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
+// Load the iPad-only WebKit adapter with stubbed auth, never real account data.
+async function tabletChecks(browser){
+ const id='d-'+today,plan=[{id:'ipad-focus',date:today,title:'Test session',cat:'Study',at:600,len:45,history:[]}];
+ const cache={[id]:{plan,w:80,journal:'do not export'}};
+ const {ctx,page}=await newPage(browser,{cache,touch:true,viewport:{width:820,height:1100}});
+ const source=fs.readFileSync(new URL('ipad/Daily/Tablet.js',html),'utf8').replace('https://ashrafrahyan2003-cpu.github.io','https://daily.test').replaceAll("'/daily/","'/");
+ await page.addInitScript(()=>{
+   if(window.top!==window)return;
+   window.notices=[];
+   window.webkit={messageHandlers:{dailyPad:{postMessage:v=>window.notices.push(v)}}};
+ });
+ await page.clock.setFixedTime(new Date(at(today,'10:00')));
+ await page.reload();
+ await page.waitForFunction(()=>window.frames[0]?.calendarAPI);
+ await page.addScriptTag({content:source});
+ const go=tab=>page.evaluate(tab=>window.dailyPadOpen(tab),tab);
+ const state=()=>page.evaluate(()=>window.notices.filter(m=>m.type==='state').at(-1));
+ const timer=()=>page.evaluate(()=>window.notices.filter(m=>m.type==='timer').at(-1));
+ ok('iPad hands off navigation after authentication',(await state()).ready&&!await page.locator('#nav').isVisible());
+ await page.click('.nextTask [data-start]');
+ ok('iPad gets only the Focus deadline',(await timer()).deadline===at(today,'10:45')&&Object.keys(await timer()).length===2,await timer());
+ await page.click('.nextTask [data-do=pause]');
+ ok('iPad pause clears local notification',(await timer()).deadline===null);
+ await go('food');
+ ok('iPad quick food opens the log',await page.locator('#foodcard').evaluate(e=>e.getBoundingClientRect().top<innerHeight));
+ await go('capture');
+ ok('iPad quick note opens Later',(await state()).tab==='later'&&await page.locator('#lt').isVisible());
+ await go('calendar');
+ for(const width of [820,966,390]){
+   await page.setViewportSize({width,height:800});
+   const box=await page.locator('#calendarFrame').boundingBox();
+   ok('Calendar fills iPad content at '+width,box?.x===0&&box?.width===width&&box?.height===800,box)
+ }
+ await go('mem');await page.click('#addm');
+ ok('iPad passes Drive uploads to the browser',await page.evaluate(()=>window.notices.at(-1).type==='drive'&&!document.querySelector('#mf')));
+ await go('appearance');
+ ok('iPad tracks appearance',(await state()).dark);
+ ok('iPad navigation preserves account data',(await readCache(page))[id].journal==='do not export'&&!(await page.evaluate(()=>JSON.stringify(window.notices))).includes('Test session'));
+ await ctx.close()
+}
 async function patchChecks(browser){
  const id='d-'+today,tomorrow=addD(today,1),dest='d-'+tomorrow;
  const entry=(id,title,at,more={})=>{
@@ -279,6 +319,8 @@ async function recoverySafety(browser){
  await off.ctx.close();
 }
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+await tabletChecks(browser);
+if(process.env.TABLET_ONLY){await browser.close();process.exit(fail?1:0)}
 await patchChecks(browser);
 if(process.env.PATCH_ONLY){await browser.close();process.exit(fail?1:0)}
 await recoveryChecks(browser);

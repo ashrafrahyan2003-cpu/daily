@@ -13,7 +13,7 @@ build() {
 case "$1" in
 device)
   build iphoneos Release
-  lipo -verify_arch arm64 "$app/Daily"
+  lipo "$app/Daily" -verify_arch arm64
   mkdir -p output/Payload
   ditto "$app" output/Payload/Daily.app
   (cd output && ditto -c -k --keepParent Payload Daily-iPad.ipa && shasum -a 256 Daily-iPad.ipa > SHA256.txt)
