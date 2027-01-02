@@ -1,0 +1,38 @@
+name: Build Daily for iPad
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ipad-app]
+    paths: ['ipad/**', '.github/workflows/ipad.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Xcode and available iPads
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep iPad
+      - name: Build unsigned device IPA
+        if: hashFiles('ipad/build.sh') != ''
+        run: bash ipad/build.sh device
+      - name: Build and launch in iPad Simulator
+        if: hashFiles('ipad/build.sh') != ''
+        run: bash ipad/build.sh simulator
+      - name: Save tested app
+        if: hashFiles('ipad/build.sh') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Daily-iPad
+          path: |
+            output/Daily-iPad.ipa
+            output/SHA256.txt
+            output/iPad.png
+          if-no-files-found: error
