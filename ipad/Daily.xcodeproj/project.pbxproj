@@ -26,6 +26,8 @@
   A0000000000000000000000C = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
   SDKROOT = iphoneos;
   IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+  /* iOS 18.5 simulator lacks the legacy Swift WebKit library (WebKit bug 293831). */
+  "IPHONEOS_DEPLOYMENT_TARGET[sdk=iphonesimulator*]" = 18.4;
   CLANG_ENABLE_MODULES = YES;
   SWIFT_VERSION = 5.0;
   SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -34,6 +36,8 @@
   A0000000000000000000000D = {isa = XCBuildConfiguration; name = Release; buildSettings = {
   SDKROOT = iphoneos;
   IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+  /* iOS 18.5 simulator lacks the legacy Swift WebKit library (WebKit bug 293831). */
+  "IPHONEOS_DEPLOYMENT_TARGET[sdk=iphonesimulator*]" = 18.4;
   CLANG_ENABLE_MODULES = YES;
   SWIFT_VERSION = 5.0;
   SWIFT_OPTIMIZATION_LEVEL = "-O";
