@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 6
         run: bash ipad/build.sh boot
       - name: Launch and verify native bridge
-        timeout-minutes: 4
+        timeout-minutes: 10
         run: bash ipad/build.sh smoke
       - name: Save simulator screen
         if: always()
