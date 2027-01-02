@@ -1471,7 +1471,13 @@ function finishTimer(x,end,done=false){
 }
 /* --- native Android shell bridge; window.DailyNative exists only inside the wrapper, so everything here is inert in a normal browser --- */
 const NB=()=>{try{return window.DailyNative||null}catch(e){return null}};
-function nbPush(){const b=NB();if(!b)return;try{b.onTimer(JSON.stringify(T()||null))}catch(e){}}
+function nbPush(){
+  const b=NB(),t=T();
+  if(b){try{b.onTimer(JSON.stringify(t||null))}catch(e){}return}
+  // The iPad only needs the target time for a local alert, never session details.
+  const padBridge=window.webkit?.messageHandlers?.dailyPad;
+  if(padBridge)padBridge.postMessage({type:'timer',deadline:t&&!t.paused?t.at+t.tgt*60000-t.acc:null})
+}
 /* Home-screen widget mirror. The widget is a read-only snapshot of the plan plus
    the shared timer; buttons on it come back as native actions. Old APKs without
    pushWidgetData simply skip this. */

@@ -21,13 +21,16 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available | grep iPad
       - name: Build unsigned device IPA
-        if: hashFiles('ipad/build.sh') != ''
         run: bash ipad/build.sh device
       - name: Build and launch in iPad Simulator
-        if: hashFiles('ipad/build.sh') != ''
         run: bash ipad/build.sh simulator
+      - name: Simulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Simulator
+          path: output/iPad.png
       - name: Save tested app
-        if: hashFiles('ipad/build.sh') != ''
         uses: actions/upload-artifact@v4
         with:
           name: Daily-iPad
