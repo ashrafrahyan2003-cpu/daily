@@ -3,8 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p output
 build() {
+  local signing=NO
+  if [[ "$1" == iphonesimulator ]]; then signing=YES; fi
   xcodebuild -quiet -project ipad/Daily.xcodeproj -target Daily -sdk "$1" -configuration "$2" \
-    SYMROOT="$PWD/output/build" OBJROOT="$PWD/output/objects" CODE_SIGNING_ALLOWED=NO build
+    SYMROOT="$PWD/output/build" OBJROOT="$PWD/output/objects" CODE_SIGNING_ALLOWED="$signing" build
   app="$PWD/output/build/$2-$1/Daily.app"
   test -x "$app/Daily"
   test -f "$app/Tablet.js"
@@ -22,10 +24,12 @@ simulator)
   build iphonesimulator Debug
   ;;
 boot)
+  export DAILY_SIM_SDK="$(xcrun --sdk iphonesimulator --show-sdk-version)"
   device=$(xcrun simctl list -j devices available | python3 -c '
-import json,sys
+import json,sys,os
 device_sets=json.load(sys.stdin)["devices"]
-for runtime in sorted(device_sets, reverse=True):
+preferred="iOS-"+os.environ["DAILY_SIM_SDK"].replace(".","-")
+for runtime in sorted(device_sets,key=lambda r:(r.endswith(preferred),r),reverse=True):
     candidates=[d for d in device_sets[runtime] if d["name"].startswith("iPad")]
     if candidates:
         selected=next((d for d in candidates if "11-inch" in d["name"]),candidates[0])
@@ -40,7 +44,9 @@ for runtime in sorted(device_sets, reverse=True):
 smoke)
   device=$(cat output/simulator.id)
   app="$PWD/output/build/Debug-iphonesimulator/Daily.app"
+  echo "Installing simulator build"
   xcrun simctl install "$device" "$app"
+  echo "Launching Daily"
   bundle=com.ashra.daily.ipad
   xcrun simctl launch "$device" "$bundle" -DailySmoke
   home=$(xcrun simctl get_app_container "$device" "$bundle" data)
