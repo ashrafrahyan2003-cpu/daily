@@ -928,6 +928,22 @@ dialog.recoverySheet{width:min(510px,96vw);overflow:hidden}
 .aiLine input[type=checkbox]{width:21px;height:21px;flex-shrink:0;margin:3px 0;accent-color:var(--red)}
 .aiWarning{color:var(--red);font-size:14px;overflow-wrap:anywhere}
 #aiRows p{margin:8px 0}
+/* A floating filter panel keeps all seven columns at their original width. */
+.padWeb dialog :is(input,textarea,select){font-size:max(16px,1em)}
+@media(min-width:761px){
+ .padWeb .calendarTop .bar .icon,.padWeb .calendarTop .searchBox{width:44px;height:44px}
+ .padWeb .calendarTop .view button{min-height:40px;padding-inline:16px}
+ .padWeb .calendarTop .nav button,.padWeb .calendarTop .actualSwitch{min-width:44px;height:44px}
+ .padWeb .calendarTop .tools{margin-top:16px}
+ .padWeb .dayHead{min-height:48px}
+ .padWeb #app.drawer:not(.pageInsights) aside{display:flex;position:fixed;inset:0 auto 0 0;width:300px;z-index:11;padding:0 16px 16px;box-shadow:6px 0 30px #0001}
+ .padWeb #app.drawer:not(.pageInsights) .shade{display:block;position:fixed;inset:0;background:#14151b4d;z-index:10}
+ .padWeb aside>*{flex-shrink:0}
+ .padWeb aside :is(.option,.icon){min-height:44px}
+ .padWeb aside .icon{min-width:44px}
+ .padWeb aside .miniGrid button{width:35px;height:35px}
+ .padWeb .timeLayout .infoRail{width:clamp(245px,29vw,320px);flex:none}
+}
 </style></head>
 <body><div id="warning" hidden>Storage unavailable. Changes may be lost when you leave.</div><div id="app"></div>
 <dialog id="modal" aria-labelledby="modalName"></dialog><div id="toast" role="status" hidden></div>
@@ -966,6 +982,8 @@ function revise(x,change,type='edited',when=Date.now()){
  let old=x.date;if('done' in change)x.legacyDone=false; Object.assign(x,change);x.history.push({...historical(x),when,type:old!==x.date?'moved':type})
 }
 const host=parent.DailyCalendar;
+const padWeb=parent.document.documentElement.classList.contains('padWeb');
+if(padWeb)document.documentElement.classList.add('padWeb');
 let prefs={tone:'Bell',volume:.85,vibrate:true,loop:true,desktop:false};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(storage+'.alerts')||'{}'))}catch{}
 let baseline=host.read(),db={mine:structuredClone(baseline),dark:host.dark(),prefs,rev:0,sample:false};
@@ -2911,14 +2929,14 @@ document.addEventListener('click',e=>{
  return}
  const {cmd,id}=t.dataset, x=find(id),r=active(),n=Number(id);
  if(cmd!=='undo'){$('toast').hidden=true;undoFn=null}
- if(small()&&t.closest('aside')&&!['mini','filter','filters','panel'].includes(cmd)){panel=false;app.classList.remove('drawer')}
+ if((small()||padWeb)&&t.closest('aside')&&!['mini','filter','filters','panel'].includes(cmd)){panel=false;app.classList.remove('drawer')}
  if(['customTime','minutes','usePlan','planInstead'].includes(cmd))return;
  if(extraAction(cmd,id,t,e))return;
  switch(cmd){
  case 'close':calendarBack();return;
  case 'view':go(day,id);return;
  case 'mode':actual=id==='Actual';render(true);return;
- case 'panel':if(small())panel=!panel;else side=!side;break;
+ case 'panel':if(small()||padWeb)panel=!panel;else side=!side;break;
  case 'home':panel=false;host.back();return;
  case 'settings':modal.close();host.openSettings();return;
  case 'theme':commit('theme.changed',()=>{db.dark=id==='Dark';settings()},{stay:true});return;

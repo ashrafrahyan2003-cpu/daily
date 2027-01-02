@@ -503,6 +503,60 @@ body:has(#colourSheet[open]){overflow:hidden}
  .groupChoice .hueEdit{font-size:13px}
 }
 @media(max-width:340px){#colourSheet{padding-inline:10px;width:calc(100% - 12px)}.subject{padding-left:6px}}
+/* Safari and Home Screen on iPad. These rules never select the native wrapper. */
+.padWeb #main :is(input,textarea,select),.padWeb .pane :is(input,textarea,select){font-size:max(16px,1em)}
+.padWeb :is(.btn,.seg button,.tt .tick,.tt button.play,#calnav button,.daylink){min-height:44px}
+.padWeb :is(#calnav button,.tt .tick){min-width:44px}
+.padWeb #main:has(#lf){display:grid;place-items:center;min-height:95svh;padding-block:calc(var(--safe-top) + 24px) calc(var(--safe-bottom) + 24px)}
+.padWeb #main:has(#lf)>div{width:100%;margin:0!important}
+.padWeb #lf input{min-height:48px}
+.padWeb #foodcard :is(.fl .sbtn,.reveal,[data-food]),.padWeb .librow button{min-height:44px}
+.padWeb #foodcard{scroll-margin-top:12px}
+.padWeb #nav .padAction,.padWeb #padAdd{display:none}
+.padWeb #nav button:active{background:var(--s2)}
+.padWeb #padMenu{inset:auto 0 calc(var(--dock) + var(--safe-bottom) + 8px);margin:0 auto;width:min(360px,92vw);padding:8px;color:var(--ink);background:var(--s1);border:1px solid var(--line);border-radius:22px;box-shadow:0 10px 40px #0002}
+.padWeb #padMenu::backdrop{background:#12131c40}
+.padWeb #padMenu button{display:flex;align-items:center;width:100%;gap:14px;padding:14px 18px;font-weight:550;font-size:16px;border-radius:14px}
+.padWeb #padMenu svg{color:var(--red)}
+.padWeb #padMenu button:active{background:var(--s2)}
+@media(min-width:700px){
+ .padWeb #main{padding:calc(22px + var(--safe-top)) clamp(24px,3.8vw,52px) calc(96px + var(--dock) + var(--safe-bottom));max-width:1220px}
+ .padWeb .today-plan,.padWeb .logGrid{width:min(100%,1000px)}
+ .padWeb .today-plan.front{min-height:min(65svh,600px);padding-bottom:36px}
+ .padWeb .nextTask{padding:24px clamp(24px,3vw,40px) 30px}
+ .padWeb .nextTask h2,.padWeb .openHour h2{font-size:clamp(38px,5.2vw,52px)}
+ .padWeb .nextTask p{max-width:54ch;font-size:18px}
+ .padWeb .homeTop h1{font-size:clamp(24px,2.4vw,30px)}
+ .padWeb .upcoming button{font-size:16px;min-height:56px}
+ .padWeb .grid2+.card{margin-top:16px}
+ .padWeb .sheet .pane{max-height:min(90dvh,100%);padding:24px}
+ .padWeb #nav [data-tab=more]{display:none}
+ .padWeb #nav [data-tab]:not([data-tab=more]){display:flex}
+}
+@media(min-width:700px) and (max-width:999px), (min-width:700px) and (orientation:portrait){
+ .padWeb{--rail:0px;--dock:86px}
+ .padWeb .app,.padWeb .grid2{grid-template-columns:minmax(0,1fr)}
+ .padWeb #nav{position:fixed;inset:auto auto calc(10px + var(--safe-bottom)) 50%;transform:translateX(-50%);flex-direction:row;align-items:center;width:min(854px,calc(100% - 32px));height:auto;padding:5px;gap:1px;border-radius:34px;background:var(--glass);box-shadow:0 4px 20px #12132516,0 0 0 1px #81818b30;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:0}
+ .padWeb #nav :is(.brand,#appearance){display:none}
+ .padWeb #nav button,.padWeb #nav [data-tab=mem],.padWeb #nav [data-tab=calendar]{flex:1;min-width:0;min-height:54px;margin:0;padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:12px;border-radius:27px}
+ .padWeb #nav button svg{color:inherit;width:22px;height:22px}
+ .padWeb #nav button[aria-current=true]{background:var(--s2);color:var(--acc);font-weight:620}
+ .padWeb #nav #padAdd{display:flex;flex:0 0 50px;min-height:50px;margin:0 3px;color:#fff;background:var(--action)}
+ .padWeb #nav #padAdd svg{width:25px;height:25px}
+ .padWeb .today-plan,.padWeb .logGrid{max-width:860px}
+ .padWeb .logGrid{grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:1000px) and (orientation:landscape){
+ .padWeb{--rail:clamp(194px,17vw,224px)}
+ .padWeb body:not(.out) .app{grid-template-columns:var(--rail) minmax(0,1fr)}
+ .padWeb #nav{padding-inline:12px}
+ .padWeb #nav button{min-height:46px;font-size:16px}
+ .padWeb #nav .padAction{display:flex}
+ .padWeb #nav [data-pad=food]{margin-top:16px;position:relative}
+ .padWeb #nav [data-pad=food]:before{content:"";position:absolute;inset:-10px 10px auto;height:1px;background:var(--line)}
+ .padWeb .logGrid{grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);align-items:start}
+ .padWeb .grid2{align-items:stretch}
+}
 </style>
 
 </head><body>
@@ -531,6 +585,12 @@ body:has(#colourSheet[open]){overflow:hidden}
 <script>
 {
 const $=s=>document.querySelector(s);
+// iPad Safari can identify itself as a Mac when requesting desktop sites.
+// The separately installed SwiftUI app supplies its own controls.
+const padWeb=!window.webkit?.messageHandlers?.dailyPad && !window.DailyNative &&
+  (/iPad/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1));
+if(padWeb)document.documentElement.classList.add('padWeb');
+const compactPad=matchMedia('(max-width:699px)');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -1123,7 +1183,7 @@ function switchTab(tab,jump){
   if(tab==='later'&&matchMedia('(pointer:fine)').matches)$('#lt')?.focus();
 }
 function renderNav(){
-  const phone=matchMedia('(max-width:859px)').matches;
+  const phone=padWeb?compactPad.matches:matchMedia('(max-width:859px)').matches;
   for(const b of document.querySelectorAll('#nav [data-tab]')){
     const selected=b.dataset.tab===S.tab||phone&&b.dataset.tab==='more'&&['settings','later','focus','insights'].includes(S.tab);
     b.setAttribute('aria-current',String(selected));
@@ -2430,7 +2490,7 @@ function stateForAI(){
 let journalTimer=null;
 function saveJournal(k,v,quiet=false){clearTimeout(journalTimer);journalTimer=null;const D=day(k);if((D.journal||'')===v)return;const nd=Object.assign({},D);if(v)nd.journal=v;else delete nd.journal;save('d-'+k,nd,quiet)}
 /* ---------- login ---------- */
-function vLogin(){return`<div style="max-width:380px;margin:10vh auto 0"><h1 style="font-size:40px;margin-bottom:6px">Daily</h1><p class="mut" style="margin:0 0 22px">Sign in to sync your phone and laptop.</p>
+function vLogin(){return`<div style="max-width:380px;margin:10vh auto 0"><h1 style="font-size:40px;margin-bottom:6px">Daily</h1><p class="mut" style="margin:0 0 22px">${padWeb?'Sign in with your Daily account to sync this iPad.':'Sign in to sync your phone and laptop.'}</p>
  <form id="lf" style="display:grid;gap:12px"><div><label for="le">Email</label><input id="le" type="email" autocomplete="email" required></div>
  <div><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required minlength="6"></div>
  <div class="row"><button class="btn pri">Sign in</button><button type="button" class="btn" id="signup">Create account</button></div><p class="mut sm" id="lmsg" style="margin:0"></p></form></div>`}
@@ -2459,6 +2519,33 @@ function render(){
 }
 $('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)};
 matchMedia('(max-width:859px)').addEventListener('change',renderNav);
+if(padWeb){
+  const nav=$('#nav'),menu=document.createElement('dialog');
+  menu.id='padMenu';
+  const closeMenu=()=>{if(menu.open)menu.close()};
+  matchMedia('(min-width:1000px) and (orientation:landscape)').addEventListener('change',closeMenu);
+  menu.setAttribute('aria-label','Quick actions');
+  const actions=[
+    ['food','Log food','M4 3v5a3 3 0 0 0 6 0V3M7 3v18M19 21V3c-3 2-4 5-4 10h4'],
+    ['add','New task','M12 5v14M5 12h14'],
+    ['capture','New note','M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5z']
+  ].map(([id,label,path])=>'<button class="padAction" data-pad="'+id+'">'+actionIcon(path)+label+'</button>').join('');
+  nav.querySelector('[data-tab=settings]').insertAdjacentHTML('beforebegin',actions);
+  nav.insertAdjacentHTML('beforeend','<button id="padAdd" aria-label="Quick actions" aria-haspopup="dialog" aria-controls="padMenu">'+actionIcon('M12 4v16M4 12h16')+'</button>');
+  menu.innerHTML=actions+'<button data-pad="look">'+$('#appearance').innerHTML+'</button><button data-pad="close">Cancel</button>';
+  document.body.append(menu);
+  $('#padAdd').onclick=()=>menu.showModal();
+  function padAction(e){
+    const action=e.target.closest('[data-pad]')?.dataset.pad;
+    if(menu.open&&(action||e.target===menu))menu.close();
+    if(!action||action==='close'||!ready||S.vi>=0||$('#sh')||movingFood)return;
+    if(action==='look')$('#appearance').click();
+    else window.dailyWidgetOpen(action);
+  }
+  nav.addEventListener('click',padAction);
+  menu.addEventListener('click',padAction);
+  compactPad.addEventListener('change',()=>{closeMenu();renderNav()});
+}
 function startTimer(cat,task,stay=false){
   const custom=$('#tcust');
   if(custom&&!custom.reportValidity())return;

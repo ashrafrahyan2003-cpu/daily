@@ -57,8 +57,8 @@ window.supabase={createClient:()=>({
 let pass=0,fail=0;
 const ok=(name,cond,extra)=>{if(cond){pass++;console.log('PASS',name)}else{fail++;console.log('FAIL',name,extra==null?'':extra)}};
 
-async function newPage(browser,{cache={},viewport,local,queue,offline=false,touch=false,widgets=false,reader=false,actions=[]}={}){
-  const ctx=await browser.newContext({serviceWorkers:'block',viewport,acceptDownloads:true,hasTouch:touch,isMobile:touch});
+async function newPage(browser,{cache={},viewport,userAgent,local,queue,offline=false,touch=false,widgets=false,reader=false,actions=[]}={}){
+  const ctx=await browser.newContext({serviceWorkers:'block',viewport,userAgent,acceptDownloads:true,hasTouch:touch,isMobile:touch});
   const page=await ctx.newPage();
   page.setDefaultTimeout(4000);
   page.on('pageerror',e=>{fail++;console.log('PAGEERROR',e.message)});
@@ -96,6 +96,59 @@ const goTab=async(page,tab)=>{
   }else await button.click();
 };
 const expandDay=async page=>{if(!await page.locator('#fullPlan').evaluate(d=>d.open))await page.click('#fullPlan summary')};
+async function ipadWebChecks(browser){
+ const id='d-'+today,cache={[id]:{journal:'keep me',w:78,plan:[{id:'pad',title:'Review notes',cat:'Study',date:today,at:600,len:60,history:[]}]}};
+ const agent='Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+ const {ctx,page}=await newPage(browser,{cache,userAgent:agent,touch:true,viewport:{width:820,height:1180}});
+ const frame=page.frameLocator('#calendarFrame');
+ const nav=page.locator('#nav'),visible=s=>page.locator(s).isVisible();
+ const size=async(width,height)=>{await page.setViewportSize({width,height});await page.waitForTimeout(140)};
+ const quick=async key=>{await page.click('#padAdd');await page.click('#padMenu [data-pad='+key+']')};
+ const before=await readCache(page);
+ ok('iPad portrait exposes all eight tabs',await nav.locator('[data-tab]:visible').count()===8&&await visible('#padAdd'));
+ await quick('capture');await page.fill('#lt','Unsent idea');
+ await size(1194,834);
+ ok('iPad rotation keeps the Later draft and opens the rail',await page.inputValue('#lt')==='Unsent idea'&&await visible('#nav [data-pad=food]')&&!await visible('#padAdd'));
+ await page.click('#nav [data-pad=food]');
+ ok('iPad rail goes straight to Food',await page.locator('#foodcard').evaluate(e=>e.getBoundingClientRect().top<innerHeight-60));
+ await goTab(page,'body');
+ const stacked=()=>page.locator('#calcard').evaluate(e=>e.offsetTop>e.previousElementSibling.offsetTop+50);
+ ok('iPad landscape puts charts together',!await stacked());
+ await size(1024,1366);
+ ok('iPad Pro portrait stacks charts and uses the dock',await stacked()&&await visible('#padAdd'));
+ await goTab(page,'calendar');
+ await frame.locator('.calendarTop').waitFor();
+ const fits=()=>page.evaluate(()=>{
+   const c=document.querySelector('#calendarFrame').getBoundingClientRect(),n=document.querySelector('#nav').getBoundingClientRect();
+   return Math.abs(c.right-innerWidth)<1&&c.bottom<=innerHeight+1&&(n.right<=c.left+1||n.top>=c.bottom-1)
+ });
+ for(const [w,h] of [[1024,1366],[1194,834],[1024,768],[768,1024],[700,900],[565,800],[390,750],[820,1180]]){
+   await size(w,h);
+   ok('iPad Calendar clears navigation at '+w+'x'+h,await fits());
+ }
+ await frame.locator('.bar .opener').click();
+ ok('iPad Calendar filters overlay the week',await frame.locator('.drawer aside').isVisible()&&await frame.locator('.shade').isVisible());
+ await frame.locator('aside [data-cmd=panel]').click();
+ await quick('add');
+ ok('iPad quick add opens the task editor',await frame.locator('#modal').isVisible());
+ await frame.locator('#modal [data-cmd=close]').first().click({timeout:2000}).catch(()=>frame.locator('#modal').press('Escape'));
+ await quick('look');
+ ok('iPad appearance switches with Calendar open',await page.locator('html.dark').count()===1&&await frame.locator('html.dark').count()===1);
+ await goTab(page,'later');
+ ok('iPad retains unsaved note across tabs',await page.inputValue('#lt')==='Unsent idea');
+ ok('iPad navigation keeps saved data intact',JSON.stringify(await readCache(page))===JSON.stringify(before));
+ await ctx.close();
+ for(const [platform,touch,pad] of [['MacIntel',5,true],['MacIntel',0,false],['Win32',5,false],['iPhone',5,false]]){
+   const {ctx,page}=await newPage(browser,{cache,viewport:{width:1024,height:768}});
+   await page.addInitScript(({platform,touch})=>{
+     Object.defineProperty(navigator,'platform',{value:platform});
+     Object.defineProperty(navigator,'maxTouchPoints',{value:touch});
+   },{platform,touch});
+   await page.reload();await page.waitForSelector('.top');
+   ok('iPad desktop-site detection '+platform+' touch '+touch,(await page.locator('html.padWeb').count()>0)===pad);
+   await ctx.close()
+ }
+}
 // Load the iPad-only WebKit adapter with stubbed auth, never real account data.
 async function tabletChecks(browser){
  const id='d-'+today,plan=[{id:'ipad-focus',date:today,title:'Test session',cat:'Study',at:600,len:45,history:[]}];
@@ -104,6 +157,8 @@ async function tabletChecks(browser){
  const source=fs.readFileSync(new URL('ipad/Daily/Tablet.js',html),'utf8').replace('https://ashrafrahyan2003-cpu.github.io','https://daily.test').replaceAll("'/daily/","'/");
  await page.addInitScript(()=>{
    if(window.top!==window)return;
+   Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+   Object.defineProperty(navigator,'maxTouchPoints',{value:5});
    window.notices=[];
    window.webkit={messageHandlers:{dailyPad:{postMessage:v=>window.notices.push(v)}}};
  });
@@ -114,6 +169,7 @@ async function tabletChecks(browser){
  const go=tab=>page.evaluate(tab=>window.dailyPadOpen(tab),tab);
  const state=()=>page.evaluate(()=>window.notices.filter(m=>m.type==='state').at(-1));
  const timer=()=>page.evaluate(()=>window.notices.filter(m=>m.type==='timer').at(-1));
+ ok('Native iPad keeps its own controls',await page.locator('#padAdd').count()===0);
  ok('iPad hands off navigation after authentication',(await state()).ready&&!await page.locator('#nav').isVisible());
  await page.click('.nextTask [data-start]');
  ok('iPad gets only the Focus deadline',(await timer()).deadline===at(today,'10:45')&&Object.keys(await timer()).length===2,await timer());
@@ -319,6 +375,7 @@ async function recoverySafety(browser){
  await off.ctx.close();
 }
 const browser=await chromium.launch({executablePath:process.env.DAILY_CHROME});
+await ipadWebChecks(browser);
 await tabletChecks(browser);
 if(process.env.TABLET_ONLY){await browser.close();process.exit(fail?1:0)}
 await patchChecks(browser);
